@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/ShiftToolbox/PanelModel.cs" Link="PanelModel.cs" />
+    <Compile Include="../../src/ShiftToolbox/LocalePolicy.cs" Link="LocalePolicy.cs" />
+    <Compile Include="../../src/ShiftToolbox/AnnotationLabels.cs" Link="AnnotationLabels.cs" />
+    <Compile Include="../../src/ShiftToolbox/BlendBatchPlan.cs" Link="BlendBatchPlan.cs" />
+    <Compile Include="../../src/ShiftToolbox/ChemistryRules.cs" Link="ChemistryRules.cs" />
+    <Compile Include="../../src/ShiftToolbox/CompositionDetails.cs" Link="CompositionDetails.cs" />
+    <Compile Include="../../src/ShiftToolbox/ReactionCompletion.cs" Link="ReactionCompletion.cs" />
+    <Compile Include="../../src/ShiftToolbox/FacilityProjection.cs" Link="FacilityProjection.cs" />
+    <Compile Include="../../src/ShiftToolbox/WindowSnap.cs" Link="WindowSnap.cs" />
+    <Compile Include="../../src/ShiftToolbox/RapidBoiling.cs" Link="RapidBoiling.cs" />
+  </ItemGroup>
+</Project>

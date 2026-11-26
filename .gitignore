@@ -1,0 +1,6 @@
+**/bin/
+**/obj/
+out/
+**/local.props
+.vs/
+*.user

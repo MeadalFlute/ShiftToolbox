@@ -66,3 +66,7 @@ Joint protocol validation accepts the peer DLL and freezes that copy by SHA256:
 This mod does not reference QuickSL or its layout assemblies; the two share a panel only through the `IServiceProvider` protocol.
 Do not add shared prerequisites, read player saves or relax the declared capabilities; boundaries and protocol details live in `AGENT.md`.
 Offline passes do not prove in-game UI or input acceptance.
+
+## License
+
+Released under the [GNU Affero General Public License v3.0](LICENSE). You may use, modify and redistribute it; if you distribute a modified version, or offer one over a network, you must publish the corresponding source under the same license.

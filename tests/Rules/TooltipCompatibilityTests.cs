@@ -1,0 +1,26 @@
+using ShiftToolbox;
+
+internal static class TooltipCompatibilityTests
+{
+    internal static void Run(Action<string, Action> test, Action<bool> check)
+    {
+        test("tooltip compatibility yields regular annotations but preserves configured preferences", () =>
+        {
+            for (int flags = 0; flags < 8; flags++)
+            {
+                bool configured = (flags & 1) != 0, advanced = (flags & 2) != 0, details = (flags & 4) != 0;
+                check(TooltipCompatibilityRules.Regular(configured, advanced, details) == (configured && !advanced && !details));
+                check(TooltipCompatibilityRules.Details(configured, advanced) == (configured && !advanced));
+            }
+        });
+        test("forced tooltip rendering never competes with normal idle hover", () =>
+        {
+            for (int flags = 0; flags < 16; flags++)
+            {
+                bool held = (flags & 1) != 0, dragging = (flags & 2) != 0,
+                    equipped = (flags & 4) != 0, mouse = (flags & 8) != 0;
+                check(TooltipCompatibilityRules.Force(held, dragging, equipped, mouse) == (held && (dragging || equipped || mouse)));
+            }
+        });
+    }
+}

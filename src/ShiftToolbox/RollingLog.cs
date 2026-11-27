@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Text;
 
 namespace ShiftToolbox
@@ -9,22 +8,25 @@ namespace ShiftToolbox
         private static readonly object Gate = new();
         private static readonly Encoding Utf8 = new UTF8Encoding(false);
 
-        internal static void Append(string path, string line, long maxBytes = 4L * 1024 * 1024, int archives = 3)
+        internal static void Append(string path, string line, long maxBytes = 256L * 1024, int archives = 3)
         {
             if (maxBytes < 1 || archives < 1) throw new ArgumentOutOfRangeException();
             string record = line + Environment.NewLine;
             lock (Gate)
             {
-                var file = new FileInfo(path);
-                if (file.Exists && file.Length > 0 && file.Length + Utf8.GetByteCount(record) > maxBytes)
+                string current = ToolboxFiles.Read(path) ?? "";
+                if (current.Length > 0 && Utf8.GetByteCount(current) + Utf8.GetByteCount(record) > maxBytes)
                 {
-                    string oldest = path + "." + archives;
-                    if (File.Exists(oldest)) File.Delete(oldest);
                     for (int i = archives - 1; i >= 1; i--)
-                        if (File.Exists(path + "." + i)) File.Move(path + "." + i, path + "." + (i + 1));
-                    File.Move(path, path + ".1");
+                    {
+                        string previous = ToolboxFiles.Read(path + "." + i);
+                        if (previous != null) ToolboxFiles.Write(path + "." + (i + 1), previous);
+                        else ToolboxFiles.Delete(path + "." + (i + 1));
+                    }
+                    ToolboxFiles.Write(path + ".1", current);
+                    current = "";
                 }
-                File.AppendAllText(path, record, Utf8);
+                ToolboxFiles.Write(path, current + record);
             }
         }
     }

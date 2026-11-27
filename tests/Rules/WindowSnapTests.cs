@@ -4,6 +4,52 @@ internal static class WindowSnapTests
 {
     internal static void Run(Action<string, Action> test, Action<bool> check)
     {
+        test("window pinning accepts Shift-middle only, never double-left clicks", () =>
+        {
+            check(WindowGestureRules.PinClick(true, true, 1, false, true));
+            foreach (bool shift in new[] { false, true })
+                foreach (int clicks in new[] { 1, 2, 3 })
+                    check(!WindowGestureRules.PinClick(shift, false, clicks, false, true));
+        });
+        test("alternate window pin gesture remains independent of item detail middle-clicks", () =>
+        {
+            check(!WindowGestureRules.PinClick(false, true, 1, false, true));
+            check(!WindowGestureRules.PinClick(true, true, 2, false, true));
+            check(!WindowGestureRules.PinClick(true, true, 1, true, true));
+            check(!WindowGestureRules.PinClick(true, true, 1, false, false));
+            check(WindowGestureRules.PinClick(true, true, 1, false, true));
+        });
+        test("title hit test excludes close button, content and outside-window coordinates", () =>
+        {
+            check(WindowGestureRules.TitleHit(10, -5, 200, 20));
+            check(!WindowGestureRules.TitleHit(190, -5, 200, 20));
+            check(!WindowGestureRules.TitleHit(10, -50, 200, 20));
+            check(!WindowGestureRules.TitleHit(-1, -5, 200, 20));
+            check(!WindowGestureRules.TitleHit(10, 1, 200, 20));
+            check(!WindowGestureRules.TitleHit(1, -5, 18, 20));
+        });
+        test("snapping defaults require no modifier, optional Shift and master switch stay independent", () =>
+        {
+            for (int flags = 0; flags < 8; flags++)
+            {
+                bool enabled = (flags & 1) != 0, requires = (flags & 2) != 0, shift = (flags & 4) != 0;
+                check(WindowGestureRules.SnapEnabled(enabled, requires, shift) == (enabled && (!requires || shift)));
+            }
+        });
+        test("pin control matches native close scale and stays to its left", () =>
+        {
+            check(WindowGestureRules.PinButtonOffset(16, 1) == -18);
+            check(WindowGestureRules.PinButtonOffset(40, .5f) == -22);
+            check(WindowGestureRules.PinButtonOffset(16, 2) == -34);
+            check(WindowGestureRules.PinButtonOffset(16, -1) == -18);
+        });
+        test("native title hit uses logical top-left coordinates, not the zero-sized root rectangle", () =>
+        {
+            check(WindowGestureRules.TitleHit(150, -10, 320, 20));
+            check(!WindowGestureRules.TitleHit(150, -10, 0, 20));
+            check(!WindowGestureRules.TitleHit(150, -21, 320, 20));
+            check(!WindowGestureRules.TitleHit(310, -10, 320, 20));
+        });
         test("pin markers follow Chinese locales and fall back to English", () =>
         {
             check(WindowGestureRules.PinLabel("zh-CN") == "[置顶]");
@@ -65,6 +111,12 @@ internal static class WindowSnapTests
                 check(WindowGestureRules.PinClick(true, true, 1, busy, true) == (mask == 0));
                 check(!WindowGestureRules.PinClick(true, false, 1, busy, true));
             }
+        });
+        test("pin button bitmap has a fixed pixel grid and visible pin glyph", () =>
+        {
+            check(PinButtonPixels.Rows.Length == 16);
+            check(PinButtonPixels.Rows.All(row => row.Length == 16 && row.All(c => ".#LSPoF".Contains(c))));
+            check(PinButtonPixels.Rows.Count(row => row.Contains('P')) >= 8);
         });
         test("window snapping aligns adjacent sides and title edges", () =>
         {

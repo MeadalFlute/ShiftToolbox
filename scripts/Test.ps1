@@ -2,6 +2,16 @@ param([string]$GameDir = $env:PROBABLY_STOLEN_FULL_DIR, [string]$QuickSLDll)
 $ErrorActionPreference = 'Stop'
 if (!$GameDir) { throw 'Pass -GameDir or set PROBABLY_STOLEN_FULL_DIR.' }
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+if ($QuickSLDll) {
+    $peerHash = (Get-FileHash -LiteralPath $QuickSLDll -Algorithm SHA256).Hash
+    $peerDir = Join-Path $root "out\peer-quicksl\$peerHash"
+    $peerDll = Join-Path $peerDir 'ProbablyStolenTools.dll'
+    [IO.Directory]::CreateDirectory($peerDir) | Out-Null
+    if ([IO.Path]::GetFullPath($QuickSLDll) -ne $peerDll) { Copy-Item -LiteralPath $QuickSLDll -Destination $peerDll -Force }
+    if ((Get-FileHash -LiteralPath $peerDll -Algorithm SHA256).Hash -ne $peerHash) { throw 'Peer DLL changed while freezing test input.' }
+    $QuickSLDll = $peerDll
+    Write-Output "Frozen QuickSL peer: $QuickSLDll; SHA256=$peerHash"
+}
 & (Join-Path $PSScriptRoot 'Build.ps1') -GameDir $GameDir
 & dotnet run --project (Join-Path $root 'tests\Rules') -c Release
 if ($LASTEXITCODE -ne 0) { throw 'Rule tests failed.' }

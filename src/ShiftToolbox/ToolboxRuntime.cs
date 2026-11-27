@@ -23,8 +23,13 @@ namespace ShiftToolbox
             ChemistryAutomation.Reset();
             PinnedCompositionTooltip.Disable();
             ForcedItemTooltip.Clear();
+            NativeWindowGestures.Disable();
         }
-        internal static void Release() { if (_root != null) Destroy(_root); _root = null; }
+        internal static void Release()
+        {
+            try { Clear(); }
+            finally { if (_root != null) Destroy(_root); _root = null; }
+        }
         private void Update()
         {
             if (!Plugin.Enabled) return;
@@ -42,7 +47,12 @@ namespace ShiftToolbox
             }
             catch (Exception e) { if (_error != e.ToString()) EventLog.Write("[Runtime] " + e); _error = e.ToString(); }
         }
-        private void LateUpdate() { if (Plugin.Enabled && ToolboxIntegration.Active) ForcedItemTooltip.Tick(); }
+        private void LateUpdate()
+        {
+            if (!Plugin.Enabled || !ToolboxIntegration.Active) return;
+            NativeWindowGestures.LateTick();
+            ForcedItemTooltip.Tick();
+        }
     }
     [HarmonyPatch(typeof(MainMenuUIController), "Awake")]
     internal static class ToolboxMenuPatch { [HarmonyPostfix] private static void Postfix() => ToolboxRuntime.Ensure(); }

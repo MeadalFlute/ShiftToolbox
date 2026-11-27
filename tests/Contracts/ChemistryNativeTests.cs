@@ -85,6 +85,7 @@ internal static class ChemistryNativeTests
             return tag;
         }
         var capacity = Tag(150000);
+        map.Add("LIQUID_CONTAINER_TAG", Tag(0));
         map.Add("LIQUID_CONTAINER_CAPACITY", capacity);
         var composition = mod.GetType("ShiftToolbox.LiquidComposition", true);
         bool NoRename() => (bool)composition.GetMethod("NoRename", methods).Invoke(null, new[] { item });

@@ -6,7 +6,7 @@ namespace ShiftToolbox
     public sealed class Plugin : IMod, IServiceProvider
     {
         public const string Guid = "shift.toolbox";
-        public const string Version = "0.0.1";
+        public const string Version = "1.0.0";
         internal static Plugin Instance;
         internal static ModManifest Manifest;
         internal static ModLogger LogSource;
@@ -14,6 +14,10 @@ namespace ShiftToolbox
         internal ModConfig Config { get; private set; }
         internal static ConfigEntry<KeyCode> CfgKeyPanel, CfgKeyDetails;
         internal static ConfigEntry<bool> CfgVerboseLog;
+        internal static ConfigEntry<bool> CfgTooltipChanges, CfgItemDetails;
+        internal static bool TooltipChangesEnabled => TooltipCompatibilityRules.Regular(CfgTooltipChanges?.Value ?? true,
+            TooltipCompatibility.AdvancedUi, TooltipCompatibility.ItemDetails);
+        internal static bool ItemDetailsEnabled => TooltipCompatibilityRules.Details(CfgItemDetails?.Value ?? true, TooltipCompatibility.AdvancedUi);
         internal static ConfigEntry<string> CfgUpdateSeen;
         // ---- auto appraisal ----
         internal static ConfigEntry<bool> CfgAutoAppraisal;
@@ -28,6 +32,7 @@ namespace ShiftToolbox
         internal static ConfigEntry<bool> CfgCompositionCurrent, CfgCompositionExpected, CfgCompositionGrade;
         internal static ConfigEntry<bool> CfgPipeComposition, CfgShiftComposition, CfgUnlockMachineModules;
         internal static ConfigEntry<bool> CfgWindowSnap, CfgWindowPin;
+        internal static ConfigEntry<bool> CfgWindowSnapRequiresShift, CfgWindowPinButton;
         internal static ConfigEntry<bool> CfgChemistryExtendedContainers, CfgEmptyContainerNames;
         internal static ConfigEntry<bool> CfgAutoBlend, CfgAutoExtraction, CfgRapidReactions, CfgFacilityPreview, CfgRapidBoiling, CfgSmartExtrusion;
         internal static ConfigEntry<bool> CfgWineAppraisal;
@@ -82,7 +87,7 @@ namespace ShiftToolbox
         /// <summary>改键：若目标键已被本 mod 的另一动作占用，两者交换，避免两个功能共用一键。</summary>
         internal static void SetHotkey(ConfigEntry<KeyCode> target, KeyCode key)
         {
-            if (ToolboxIntegration.PeerKeyUsed(key))
+            if (ToolboxIntegration.PeerKeyUsed(key, target == CfgKeyPanel))
             {
                 PanelNotice.Show(InspectionLocale.Text("此按键已被QuickSL使用，请选择其他按键。", "This key is used by QuickSL. Choose another key."), true);
                 return;
@@ -116,15 +121,6 @@ namespace ShiftToolbox
         }
 
         /// <summary>设置页的“查看日志”：在游戏内打开日志窗口，同时把路径复制到剪贴板。</summary>
-        /// <summary>游戏开发工具（F8 控制台 / F9 开发菜单）是否启用。</summary>
-        internal static bool DevToolsPresent()
-        {
-            try
-            {
-                return System.IO.File.Exists(System.IO.Path.Combine(Application.dataPath, "..", "dev.txt"));
-            }
-            catch { return false; }
-        }
         internal static void OpenLog()
         {
             string path = EventLog.Path;
@@ -136,7 +132,7 @@ namespace ShiftToolbox
             bool conflict = false;
             foreach (var binding in Hotkeys)
             {
-                bool used = ToolboxIntegration.PeerKeyUsed(binding.Default);
+                bool used = ToolboxIntegration.PeerKeyUsed(binding.Default, binding.Config == CfgKeyPanel);
                 binding.Config.Value = used ? KeyCode.None : binding.Default;
                 conflict |= used;
             }
@@ -166,7 +162,7 @@ namespace ShiftToolbox
             LogSource = new ModLogger();
             if (Manifest != null) ModLogger.Log = new ModLog(Manifest);
             Config = new ModConfig();
-            Config.ImportLegacy();
+            Config.ImportLegacy(ToolboxIntegration.LegacySettings());
             CfgAutoAppraisal = Config.Bind("AutoAppraisal", "Enabled", true,
                 "Auto-fill the appraisal quote with the game's correct value.");
             CfgAutoSubmit = Config.Bind("AutoAppraisal", "AutoSubmit", false,
@@ -184,6 +180,10 @@ namespace ShiftToolbox
             CfgInspectionY = Config.Bind("Inspection", "SummaryPositionY", 1f,
                 "Quick inspection vertical position within its available travel, from 0 (top) to 1 (bottom).");
             CfgQuickInspection.SettingChanged += (_, _) => QuickInspectionPatch.SettingsChanged();
+            CfgTooltipChanges = Config.Bind("Tooltips", "ModifyRegular", true,
+                "Master switch for regular tooltip annotations, naming, machine warnings and details hints. Does not control Shift details or automation.");
+            CfgItemDetails = Config.Bind("Tooltips", "ItemDetails", true,
+                "Independent master switch for held-key details, forced hover tooltips and pinned item details.");
             CfgWaterQuality = Config.Bind("WaterQuality", "Enabled", true,
                 "Show water-quality names and mismatch highlights on liquid containers.");
             CfgWaterQuality.SettingChanged += (_, _) => WaterQualityPatch.SettingsChanged();
@@ -194,9 +194,13 @@ namespace ShiftToolbox
             CfgUnlockMachineModules = Config.Bind("Machines", "UnlockWorkingModules", false,
                 "Bypass running-machine module-bay locks only. Does not change lock fields, work tags or ingredient/battery locks.");
             CfgWindowSnap = Config.Bind("Windows", "ShiftSnap", true,
-                "Hold either physical Shift key while dragging native movable windows to align adjacent edges.");
+                "Align adjacent edges when dragging native movable windows.");
             CfgWindowPin = Config.Bind("Windows", "ShiftPin", true,
-                "Shift-middle-click a native movable window title/background to toggle pinning. Disabled while holding the left button or dragging; most recently pinned stays highest.");
+                "Shift-middle-click a title bar to toggle pinning; most recently pinned stays highest. Double-left-click is not used.");
+            CfgWindowSnapRequiresShift = Config.Bind("Windows", "SnapRequiresShift", false,
+                "Only snap windows while holding either physical Shift key. Off snaps without a modifier.");
+            CfgWindowPinButton = Config.Bind("Windows", "PinButton", false,
+                "Show a separate pin/unpin button on native window title bars.");
             CfgChemistry = Config.Bind("Chemistry", "Enabled", true,
                 "Master switch for chemistry annotations, tooltip naming, automatic blending, rapid extraction, rapid chemical reactions and facility previews.");
             CfgChemistry.SettingChanged += (_, _) => WaterQualityPatch.SettingsChanged();
@@ -241,16 +245,19 @@ namespace ShiftToolbox
             CfgKeyDetails = Config.Bind("Inspection", "KeyItemDetails", KeyCode.LeftShift,
                 "Hold to show item composition and machine projections. Wine annotations are always visible when enabled. Either Shift works when bound to Shift; None disables details.");
 
-            CfgKeyPanel = Config.Bind("Panel", "KeyTogglePanel", KeyCode.None, "Open the toolbox; the native mod settings button is always available.");
+            Config.MigratePanelHotkey();
+            CfgKeyPanel = Config.Bind("Panel", "KeyTogglePanel", KeyCode.F8, "Open the toolbox; shared with QuickSL when both use the same panel key.");
             CfgVerboseLog = Config.Bind("Logging", "Verbose", false, "Detailed diagnostics; errors always logged.");
             CfgUpdateSeen = Config.Bind("Updates", "LastShownVersion", "", "Toolbox notice acknowledged after visible gameplay, not during loading.");
             Hotkeys = new List<HotkeyBinding> {
-                new HotkeyBinding("panel", "显示 / 隐藏工具箱", CfgKeyPanel, KeyCode.None),
+                new HotkeyBinding("panel", "显示 / 隐藏工具箱", CfgKeyPanel, KeyCode.F8),
                 new HotkeyBinding("details", "展示物品详细信息", CfgKeyDetails, KeyCode.LeftShift)
             };
             Config.Save();
             Config.SaveOnConfigSet = true;
             Enabled = true;
+            ToolboxLoadGuard.Enable();
+            NativeToolboxSettings.Register();
             ToolboxRuntime.Ensure();
             ToolboxIntegration.Tick();
             EventLog.Write("[Session] Shift Toolbox " + Version + " independent; legacy configuration imported read-only");
@@ -258,6 +265,8 @@ namespace ShiftToolbox
         public void OnDisable()
         {
             Enabled = false;
+            ToolboxLoadGuard.Disable();
+            NativeToolboxSettings.Disable();
             UpdateNotice.Disable();
             TooltipHooks.Disable();
             ToolboxIntegration.Disable();

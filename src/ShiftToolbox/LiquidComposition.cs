@@ -50,6 +50,7 @@ namespace ShiftToolbox
             try
             {
                 if (item == null) return true;
+                if (!item.IsTag("LIQUID_CONTAINER_TAG")) return true;
                 if (OptionalModCompatibility.BrewingOwns(item)) return true;
                 if (item.IsTag("LIQUID_CONTAINER_DROPPER_TAG")) return true;
                 if (item.IsTag("GRADUATED_CONTAINER_TAG") && item.identifier != "water_pitcher"

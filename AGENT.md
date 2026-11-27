@@ -1,14 +1,151 @@
 # Shift Toolbox Development
 
+2026-11-27 live follow-up: user accepted resize/wrapping and pinning, but checked
+child settings did not visually dim with disabled parents. Native Selectable only
+controls its target graphic. Each owned toggle row now has a CanvasGroup fading
+the entire label/checkbox/checkmark to .45 when an ancestor is off, restoring 1
+when enabled. Toggle.interactable remains the input gate; saved isOn is untouched.
+Initial build and Update share RefreshSetting; only changed states are written.
+71 rules, actual checked/unchecked parent-chain opacity/preference contracts,
+52 hooks, zero-capability scan, standalone Mono and frozen-peer tests passed.
+Deployed with game exited: out/deploy-20261127-095623/deployment.json;
+SHA256 A15D4C6C4E8F12FDA4D1F731928AC17E895E81768E6E39A6B6A1FD7ECB2CA951.
+Visual fade itself still needs player acceptance. See settings review receipt.
+
+2026-11-27 settings-layout DS review follow-up: no blockers in original review.
+Use SettingRow.Parent as the sole toggle dependency source; native TMP widths and
+per-row text measurements are cached, query tokens prepared once per filter,
+compatibility messages and capture-key enumeration cached. Pin root/adoption writes
+are conditional and unchanged tablet badge geometry skips re-layout; LateUpdate
+order checks and native SyncScale remain. Runtime.Release clears owned UI first.
+Search memory, extreme-narrow layout, native tooltip refresh, optional-mod polling
+and global exception policy were not expanded in this scoped round.
+71 rules, actual parent-gate contracts, 52 hooks, zero-capability scan, standalone
+Mono and fixed-peer joint tests passed. Peer SHA256 2E7CFF419C3DB58913486680E53C87ADD0CEFC3AD9837C9FF98DEB44BF02C781
+is frozen under out/peer-quicksl/<hash>/, not the released hotfix.
+Deployed with game exited: out/deploy-20261127-094957/deployment.json;
+SHA256 EA4FC351241449ABA390FA9FE6898C3B30F0ADE89C778AD6836203F13862AAD4.
+111 player files unchanged, no migration; QuickSL untouched. No live UI validation.
+Receipt: research/2026-11-27-settings-layout-review-receipt.md.
+
+2026-11-27 settings-layout follow-up: explanatory labels now register/layout their
+native root instead of a nested TMP rect, normalize label padding/alignment, and
+measure wrapped text height; compatibility no longer reserves a fixed 96px block.
+SettingRow.Parent gives 16px per-level whole-row indentation and non-raycast guide
+lines. Appraisal, Shift details, chemistry/composition, snap and pin child options
+follow their real parents; unrelated annotations remain independent. Fuzzy search
+includes ancestor context and hides empty groups/guides. Width/status/compatibility
+relayout preserves scroll; query changes reset scroll. No keys/defaults/migrations
+changed. Removed stale README reference to the deleted tooltip-scope footer.
+70 rules, actual hierarchy/search contracts, 52 hooks, zero-capability loader scan,
+standalone game-Mono and dual-assembly protocol checks passed. No live UI automation.
+Deployed after user confirmed exit: out/deploy-20261127-092441/deployment.json;
+SHA256 594D264CF0DF2484AE2B7925B2B61562436E131A5F307D278841C0EC1ACA3347.
+111 player files unchanged, no settings migration, QuickSL untouched.
+Review: research/2026-11-27-settings-layout-review-handoff.md. Earlier pin/canvas
+changes still require live acceptance; automated checks do not verify rendering.
+
+2026-11-27 pin regression follow-up supersedes the previous geometry/layer build.
+Tablet button now follows public frame.closeButton to its LEFT with native scale;
+badge is a title sibling with native title sizing and reserved name space, never
+customer-text mutation. PixelWindow title hit testing uses widthPixels and the
+logical top-left, not its unrelated root rectangle. Pins share a UI-only container
+inside the native RaisedCanvas, with native adoption release and parent/sibling
+restoration; LateUpdate maintains cross-family order without a new canvas/order.
+Pin hints use compact native RichText. Removed the settings scope section entirely.
+68 rules, 52 hooks, native scanner (zero capabilities/issues), standalone Mono and
+joint protocol tests passed; Unity geometry/input/letterbox acceptance still needed.
+Deployed SHA256 6D827BE50F4A94DD44E5F96A92A144ED255B3CC48B53675811AE3F802DF87E01.
+Receipt out/deploy-20261127-091046/deployment.json; QuickSL/settings/saves untouched.
+Handoff: research/2026-11-27-pin-layer-regression-handoff.md.
+
+2026-11-27 pin regression follow-up supersedes the earlier placement candidate:
+tablet pin control uses NegotiationTabletFrame.closeButton's parent/anchors/size/
+scale and sits to its LEFT (user corrected an initial right-side description).
+Tablet badge is a title sibling with matching font/scale, reserves its own width,
+and restores observed title geometry; clientName.text remains untouched.
+PixelWindow pin hit tests use native top-left widthPixels/title height rather
+than the root rectangle. Pinned transforms temporarily share an owned container
+inside UIFamilyLayer.RaisedCanvas, preserve world placement, native adoption is
+released first, and home parent/index are restored on unpin/hide/reset. No new
+canvas sorting order or modal layer is introduced. LateUpdate reasserts order;
+later pins stay above earlier pins. Snapping compares pinned/unpinned windows
+in canvas space, tablet remains excluded. Pin hints use compact native RichText
+instead of the fixed-height CustomUI tooltip prefab. Removed settings' entire
+Tooltip modification scope section. Live UI acceptance remains required.
+Review: research/2026-11-27-pin-layer-regression-handoff.md.
+
+2026-11-27 window-control follow-up: separate pin buttons now use owned 16x16
+pixel sprites, follow native close-button geometry on PixelWindows, and avoid
+existing header controls. Tablet button/badge keep separate space. Sprites are
+created with public texture APIs (no file/reflection capability) and released
+on reset/disable; review PNGs live in assets/window-pin, regenerated with
+scripts/ExportPinArt.ps1 from PinButtonArt.cs. Snap uses native widthPixels/
+heightPixels instead of the root UI rectangle, actual canvas bounds and an
+end-of-frame LateUpdate application. Tablet remains outside snapping scope.
+NoRename explicitly rejects non-liquid items, preserving other mods' animal/meat
+names. Rats to Piggies 2.2's overlapping name hook is not a demonstrated conflict.
+66 rules, 52 hooks, eight real snap-config states, scanner and standalone/joint
+tests passed. Live snap/pin placement acceptance pending. Deployed DLL SHA256:
+553BFE7B3259EE65650B3833062113429D6E709485AB564EBBC4BE7C8277980B;
+receipt out/deploy-20261127-084447/deployment.json (111 player files verified).
+Review: research/2026-11-27-pin-snap-naming-handoff.md.
+
+2026-11-27 compatibility follow-up supersedes earlier double-click pin defaults:
+window pinning is Shift-middle-click ONLY (optional separate button retained).
+Windows.PinGesture is retired/ignored, not migrated or used to re-enable double clicks.
+AdvancedUI (tinyblack.advancedui.prototype) yields regular/held/forced/pinned tooltip
+ownership; Item Details (item_details) alone yields regular tooltip modifications.
+Detection uses enabled ModLoader entries, polls with the existing 1Hz integration
+tick, never persists effective suppression over configured preferences. The settings
+compatibility group explains current suppression. No third-party runtime references.
+Forced rendering only runs during drag/equipped-tool/mouse-held interactions, not
+idle Shift hover. Tablet pinning owns a separate non-raycast badge, never writes
+clientName or patches RefreshClientHeader. Baseline unpinned name flicker is not
+claimed fixed without live verification of the other mods.
+Removed PlayerStore.LoadGame Harmony patch; official OnGameLoadedInit cleans UI
+and guards the remaining synchronous load frame. EmporiumEntry guard and peer reset
+remain. Native save files and language state are not read/written.
+65 rules, 52 native hooks and standalone/joint Mono passed. Actual Conflict Scanner
+DLL comparison reproduced old savewrite|PlayerStore|LoadGame and excluded it from
+the new build; official scanner still has zero capabilities/findings/pending/errors.
+Review/deployment details: research/2026-11-27-tooltip-window-compatibility-handoff.md.
+Deployed after player saved/exited; installed SHA256 verified:
+C91E2505D4EE6F4E3A0193D62EB746992F09F02497041EC189080E7A9C02E136.
+Receipt out/deploy-20261127-083058/deployment.json; 111 player files verified,
+no settings migration, QuickSL unchanged. Supersedes the earlier deployment below.
+Live tooltip/tablet acceptance remains pending; no new shutdown scheduled.
+
+2026-11-27 tooltip follow-up: Tooltips.ModifyRegular and Tooltips.ItemDetails both
+default true and remain independent. Regular master gates late tooltip additions,
+name replacement and details hints, not trade labels or automated chemistry actions.
+Details master gates held-key/forced rendering, faucet visibility and BuildDetails,
+so disabling also removes pinned details. Scope explanation is at settings bottom.
+Latest deployed DLL F0F2970728ECB81DAE85703D4AD2B75E50B9E8073766CC339BF75E2D826E4E22;
+receipt out/deploy-20261127-014917/deployment.json supersedes earlier toolbox hash.
+Build/rules/contracts/Mono fixture passed, including four independent master states.
+
+2026-11-27 candidate deployed alongside split QuickSL; neither repo committed/pushed.
+Settings now have a fixed fuzzy search header and grouped scrolling rows. Search
+focus participates in cross-mod input suppression. Window defaults: snap without
+Shift, title-bar double left click to pin, separate pin button disabled. Alternative
+pin gesture is Shift+middle click; item detail pinning remains Shift+middle click.
+New keys: Windows.SnapRequiresShift, Windows.PinGesture, Windows.PinButton.
+Restore reset destroys owned window controls and clears pin state. No new capability.
+Rules 63, native contracts 54 hooks, standalone/joint Mono fixtures passed; no live
+UI acceptance this round. Handoff: research/2026-11-27-window-settings-handoff.md.
+
 Independent repository split from QuickSL 0.9.9 (5726538). Author: 米德.
-Mod ID: shift.toolbox. Initial version: 0.0.1. Runtime: game Mono / IMod / Harmony.
+Mod ID: shift.toolbox. Version: 1.0.0. Runtime: game Mono / IMod / Harmony.
 
 Do not reference QuickSL DLL or static layouts. This mod must run alone. Integration
 uses LoadedMod.Instance as IServiceProvider and a versioned dictionary of delegates.
 No third-party DLL or extra runtime capability is required for integration.
 
-Own only ShiftToolbox.settings.xml, ShiftToolbox logs and shift.toolbox.* UI IDs.
-Legacy PSTools configuration may be read once using a whitelist; never write it.
+Own only scoped ModData/shift_toolbox files and shift.toolbox.* UI IDs.
+Use ModHelper scoped data APIs; manifest Capabilities is empty. No direct file IO.
+Legacy preferences are imported once through a validated QuickSL protocol whitelist;
+never read or write the unrestricted root PSTools configuration from runtime code.
 No player save edits during development. Build against the configured game directory.
 Do not launch the game, deploy, commit or push unless coordinated by the main task.
 
@@ -40,7 +177,10 @@ No reflection/dynamic loading, no new ModHelper APIs unavailable in 0.46D.
 Toolbox exports `reset: Action`, `mount: Action<CustomUIWindow, RectTransform>`,
 `unmount: Action`, `capturing: Func<bool>`, `keys: Func<KeyCode[]>`.
 QuickSL exports `busy/loading/capturing: Func<bool>`, `keys: Func<KeyCode[]>`,
-`openToolbox: Action`. Discovery polls at 1 Hz; restore reset refreshes immediately.
+`openToolbox: Action`. Both optionally export `panelKey: Func<KeyCode>` and
+`actionKeys: Func<KeyCode[]>`; QuickSL also exports a whitelist-only
+`legacySettings: Func<IDictionary<string, string>>`. Validate protocol/modId first.
+Discovery polls at 1 Hz; restore reset refreshes immediately.
 Reset clears transient automated work/appraisal/detail state before native writes;
 its failure must propagate to QuickSL before restore, not be silently ignored.
 Unmount failure is UI cleanup only and must not strand the QuickSL panel.
@@ -48,8 +188,32 @@ Unmount failure is UI cleanup only and must not strand the QuickSL panel.
 Legacy QuickSL with no protocol suspends toolbox feature execution; settings
 remain accessible. Missing QuickSL uses standalone operation. Peer state errors
 pause operations and log once per distinct error. Rebinding rejects peer-owned
-keys; either Shift counts as the same detail key. Reset-to-default leaves peer
+action keys; a shared panel key is allowed and QuickSL alone consumes it.
+Either Shift counts as the same detail key. Reset-to-default leaves peer
 conflicts unbound. Manually colliding persisted XML is not auto-migrated.
+
+## Settings and storage
+
+- Default panel key is F8 in the main menu and in-game. One-time
+  Migration.PanelDefaultF8 upgrades missing/early None bindings, keeps custom keys,
+  and does not undo an explicit None after migration.
+- Native settings register WaterQuality.Enabled and Chemistry.Enabled so the
+  game's gear is enabled. The patched page adds Open Shift Toolbox. XML wins at
+  startup; changes mirror both ways and callbacks unsubscribe on disable.
+- Scoped files live in <persistentDataPath>/ModData/shift_toolbox/.
+  Settings save backs up the last known good XML before writing; this is NOT an
+  atomic rename. Missing/corrupt primary tries .bak; corrupt primary is preserved
+  as .unreadable-<UTC timestamp>, and unrecoverable files warn and use defaults.
+- Delayed protocol import updates bound entries but never overwrites explicit
+  toolbox preferences or player changes. No peer means standalone defaults;
+  importing remains pending until compatible QuickSL is enabled. Defaults written
+  to XML become explicit on the next load: later import will not replace them.
+  Same-session delayed import is tested; cross-restart provenance is not tracked.
+- Deploy.ps1 can copy a pre-scoped local candidate XML only when the scoped target
+  is absent; it backs up/validates/hashes the copy and leaves the source intact.
+  This is deployment migration, not a runtime permission requirement.
+- Log uses scoped read/write APIs (no append API), bounded to 256 KiB plus three
+  archives. Keep routine logging sparse; report errors through the game's ModLog.
 
 ## Build, tests, deploy
 
@@ -58,8 +222,9 @@ Use `scripts/Build.ps1`, `scripts/Test.ps1`, `scripts/Deploy.ps1` with `-GameDir
 assemblies' delegates without a hard project dependency.
 
 - Rules: 56 assertions link current production rule sources.
-- Contracts: 54 native hooks, native manifest parser, files-only scanner, real
-  isolated XML whitelist migration/atomic save, chemical native contracts,
+- Contracts: 54 native hooks, native manifest parser, zero-capability scanner,
+  isolated scoped XML/backup recovery, whitelist/delayed import and live bindings,
+  native settings gear/two-way mirror/unsubscribe, chemical native contracts,
   single/dual/legacy/busy/input/keys states.
 - MonoFixture/MonoHost: toolbox-only game Mono test process, including 408
   deterministic harvest allocations. Unity internal-call warnings are a known
@@ -69,6 +234,15 @@ assemblies' delegates without a hard project dependency.
 - Deploy backs up the previous local package and hashes existing player files.
   Never package bin/obj, test hosts, third-party/game DLLs or build tooling.
 
-Remaining live acceptance: standalone/native settings; dual-panel tabs and scroll;
-Chinese/English switching; hotkey capture; representative tools and rewind;
-disable/re-enable/restart and report-dismissal notice timing.
+Basic standalone/shared-panel and rewind acceptance was reported by the player;
+this is not exhaustive localization/gesture/lifecycle coverage. The coordinated
+review entry is research/2026-11-26-feature-split-review-handoff.md. Known review
+boundaries include cross-mod conflicts after same-mod key swaps and persistence
+of default-setting provenance across standalone restarts. No production edits,
+deployment, commit, push or version bump were made while preparing that review.
+The installed QuickSL has reverted to legacy DF901AB7..., not split 977E9E6D...;
+do not silently overwrite it or use it as the candidate integration artifact.
+
+Versioning (from 1.0.0): each local development round bumps the patch number; a Workshop
+push bumps the middle number and resets the patch to 0, and every Workshop push is mirrored
+as a GitHub release with the same version so players can roll back.

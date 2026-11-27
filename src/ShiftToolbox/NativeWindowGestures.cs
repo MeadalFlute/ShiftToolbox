@@ -5,6 +5,7 @@ using HarmonyLib;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace ShiftToolbox
 {
@@ -16,17 +17,33 @@ namespace ShiftToolbox
             internal GameObject Panel;
             internal TextMeshProUGUI Title;
             internal TextOverflowModes Overflow;
-            internal string RawTitle, DecoratedTitle;
+            internal TextMeshProUGUI Badge;
+            internal Transform Home;
+            internal int HomeIndex;
+            internal bool TitleReserved;
+            internal Vector2 RawTitleSize, RawTitlePosition, TitleSize, TitlePosition;
+            internal TMP_FontAsset BadgeFont;
+            internal Material BadgeMaterial;
+            internal FontStyles BadgeStyle;
+            internal float BadgeSize;
+            internal string BadgeText;
+            internal Rect BadgeTitleRect;
+            internal Vector3 BadgeScale;
             internal RectTransform Rect => Window != null ? Window.rectTransform : Panel != null ? Panel.transform as RectTransform : null;
             internal bool Visible => Window != null ? Window.IsVisible() : Panel != null && Panel.activeInHierarchy;
         }
         // UI-only state: never add callbacks, tags or decorated titles to the captured game graph.
         private static readonly List<PinnedWindow> Pinned = new();
+        private static readonly List<PinControl> Controls = new();
         private static string _error;
         private static bool _pinPressAllowed;
         private static int _pinPointerId;
+        private static PixelWindow _pendingSnap;
+        private static Vector2 _pendingSnapSize;
+        private static RectTransform _pinRoot;
         internal static bool Shift => Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
         private static bool Available => !ToolboxIntegration.Busy;
+        private static bool InputAvailable => Available && !ToolboxPanel.SuppressHotkeys && !ToolboxIntegration.PeerCapturing;
         private static bool PinBusy => WindowGestureRules.PinInteractionBusy(Input.GetMouseButton(0),
             ItemMouseDragHandler.current != null && ItemMouseDragHandler.current.IsDraggingItem,
             ItemMultiSelectHandler.current != null && ItemMultiSelectHandler.current.IsGroupDragging,
@@ -38,7 +55,7 @@ namespace ShiftToolbox
             if (pointer.button == PointerEventData.InputButton.Left) _pinPressAllowed = false;
             if (pointer.button != PointerEventData.InputButton.Middle) return;
             _pinPointerId = pointer.pointerId;
-            _pinPressAllowed = Available && !ToolboxPanel.SuppressHotkeys && Shift && !PinBusy && !pointer.dragging;
+            _pinPressAllowed = InputAvailable && Shift && !PinBusy && !pointer.dragging;
         });
 
         internal static bool ConsumePinClick(PointerEventData pointer)
@@ -48,7 +65,7 @@ namespace ShiftToolbox
                 if (pointer == null || pointer.button != PointerEventData.InputButton.Middle) return false;
                 bool allowed = _pinPressAllowed && _pinPointerId == pointer.pointerId;
                 _pinPressAllowed = false;
-                return allowed && Available && !ToolboxPanel.SuppressHotkeys
+                return allowed && InputAvailable
                     && WindowGestureRules.PinClick(Shift, true, pointer.clickCount, PinBusy || pointer.dragging, true);
             }
             catch (Exception e) { _pinPressAllowed = false; Report(e); return false; }
@@ -61,19 +78,42 @@ namespace ShiftToolbox
 
         internal static void Clicked(TreeNodeRender node, PointerEventData pointer) => Guard(() =>
         {
-            if (!Available || Plugin.CfgWindowPin?.Value != true || pointer == null) return;
+            if (!InputAvailable || Plugin.CfgWindowPin?.Value != true || pointer == null) return;
             var window = node?.FindParentWindow();
             if (window == null || !window.canMove || !window.IsVisible()) return;
             // Only native title/background surfaces, never item, control or resize nodes.
             bool surface = node.parent == window.handler && node.element == null
-                && (node.text != null || node.eventHandler?.mouseBeginDragFunc?.Count > 0);
+                && (node.text != null || node.eventHandler?.mouseBeginDragFunc?.Count > 0)
+                && WindowTitleHit(window, pointer);
             if (!surface) return;
+            if (!WindowGestureRules.PinClick(Shift, pointer.button == PointerEventData.InputButton.Middle,
+                pointer.clickCount, PinBusy || pointer.dragging, true)) return;
+            Toggle(window);
+        });
+
+        private static bool TitleHit(RectTransform rect, PointerEventData pointer, float height)
+        {
+            return RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, pointer.position,
+                pointer.pressEventCamera, out var point)
+                && WindowGestureRules.TitleHit(point.x - rect.rect.xMin, point.y - rect.rect.yMax, rect.rect.width, height);
+        }
+
+        private static bool WindowTitleHit(PixelWindow window, PointerEventData pointer)
+        {
+            return RectTransformUtility.ScreenPointToLocalPointInRectangle(window.rectTransform, pointer.position,
+                pointer.pressEventCamera, out var point)
+                && WindowGestureRules.TitleHit(point.x, point.y, window.widthPixels,
+                    window.titleHeight + window.yPadding + 2);
+        }
+
+        private static void Toggle(PixelWindow window)
+        {
             var entry = Find(window);
             entry ??= new PinnedWindow { Window = window };
             if (!WindowGestureRules.TogglePin(Pinned, entry)) { Restore(entry); Raise(window); return; }
             Decorate(entry);
             Raise(window);
-        });
+        }
 
         internal static void Front(PixelWindow window) => Guard(() => Raise(window));
 
@@ -86,12 +126,36 @@ namespace ShiftToolbox
         private static void Raise(RectTransform focused)
         {
             if (!Available || Plugin.CfgWindowPin?.Value != true || focused == null) return;
+            if (Pinned.Count == 0) return;
+            if (UIFamilyLayer.RaisedCanvas == null) UIFamilyLayer.BringWindowsToFront(null);
+            var canvas = UIFamilyLayer.RaisedCanvas;
+            if (canvas == null) return;
+            UIFamilyLayer.SyncScale();
+            if (_pinRoot == null)
+            {
+                _pinRoot = (RectTransform)new GameObject("shift.toolbox.pinned-windows", typeof(RectTransform)).transform;
+                _pinRoot.SetParent(canvas.transform, false);
+                _pinRoot.anchorMin = Vector2.zero; _pinRoot.anchorMax = Vector2.one;
+                _pinRoot.offsetMin = Vector2.zero; _pinRoot.offsetMax = Vector2.zero;
+                _pinRoot.pivot = new Vector2(0, 1);
+            }
+            if (_pinRoot.GetSiblingIndex() != _pinRoot.parent.childCount - 1) _pinRoot.SetAsLastSibling();
+            int index = 0;
             foreach (var entry in Pinned)
             {
-                // Preserve native modal layers, docking and the game's focus/visibility order.
                 var rect = entry.Rect;
-                if (entry.Visible && rect != null && rect.parent == focused.parent)
-                    rect.SetAsLastSibling();
+                if (!entry.Visible || rect == null) continue;
+                // Release native adoption before temporary UI-only parenting, so native
+                // family focus changes cannot discard a pinned window's home record.
+                if (rect.parent != _pinRoot)
+                {
+                    if (entry.Window != null) UIFamilyLayer.ReleaseWindow(entry.Window);
+                    entry.Home = rect.parent;
+                    entry.HomeIndex = rect.GetSiblingIndex();
+                    rect.SetParent(_pinRoot, true);
+                }
+                if (rect.GetSiblingIndex() != index) rect.SetSiblingIndex(index);
+                index++;
             }
         }
 
@@ -99,6 +163,8 @@ namespace ShiftToolbox
         {
             var entry = Find(window);
             if (entry != null) Decorate(entry);
+            var control = Controls.Find(p => ReferenceEquals(p.Window, window));
+            control?.Refresh();
         });
 
         private static PinnedWindow Find(PixelWindow window) => Pinned.Find(p => ReferenceEquals(p.Window, window));
@@ -133,6 +199,8 @@ namespace ShiftToolbox
 
         internal static void Closed(PixelWindow window) => Guard(() =>
         {
+            for (int i = Controls.Count - 1; i >= 0; i--)
+                if (ReferenceEquals(Controls[i].Window, window)) { Controls[i].Remove(); Controls.RemoveAt(i); }
             var entry = Find(window);
             if (entry == null) return;
             Pinned.Remove(entry);
@@ -141,6 +209,28 @@ namespace ShiftToolbox
 
         private static void Restore(PinnedWindow entry)
         {
+            if (entry.Window != null) UIFamilyLayer.ReleaseWindow(entry.Window);
+            var rect = entry.Rect;
+            if (rect != null && _pinRoot != null && rect.parent == _pinRoot && entry.Home != null)
+            {
+                rect.SetParent(entry.Home, true);
+                rect.SetSiblingIndex(entry.HomeIndex);
+            }
+            if (entry.TitleReserved && entry.Title != null)
+            {
+                var title = entry.Title.rectTransform;
+                if (title.sizeDelta == entry.TitleSize) title.sizeDelta = entry.RawTitleSize;
+                if (title.anchoredPosition == entry.TitlePosition) title.anchoredPosition = entry.RawTitlePosition;
+                entry.TitleReserved = false;
+            }
+            if (entry.Badge != null)
+            {
+                entry.Badge.gameObject.SetActive(false);
+                UnityEngine.Object.Destroy(entry.Badge.gameObject);
+                entry.Badge = null;
+            }
+            // Tablet names belong to the game and faction mods, never rewrite them.
+            if (entry.Panel != null) return;
             if (entry.Title != null)
             {
                 entry.Title.overflowMode = entry.Overflow;
@@ -149,43 +239,87 @@ namespace ShiftToolbox
                     entry.Title.text = entry.Window.titleString ?? "";
                     entry.Window.Validate();
                 }
-                else if (entry.Title.text == entry.DecoratedTitle) entry.Title.text = entry.RawTitle ?? "";
             }
         }
 
         private static void DecorateTablet(PinnedWindow entry)
         {
             if (entry.Title == null) return;
-            if (entry.Title.text != entry.DecoratedTitle) entry.RawTitle = entry.Title.text;
-            string color = ColorUtility.ToHtmlStringRGB(RenderHandler.GetColorFromPalette(RenderHandler.ColorPalette.DarkOrange));
-            entry.DecoratedTitle = "<color=#" + color + ">" + WindowGestureRules.PinLabel(InspectionLocale.Code)
-                + "</color> " + (entry.RawTitle ?? "");
-            if (entry.Title.text != entry.DecoratedTitle) entry.Title.text = entry.DecoratedTitle;
-            entry.Title.overflowMode = TextOverflowModes.Ellipsis;
+            var title = entry.Title.rectTransform;
+            string text = WindowGestureRules.PinLabel(InspectionLocale.Code);
+            if (entry.Badge != null && entry.TitleReserved && title.sizeDelta == entry.TitleSize
+                && title.anchoredPosition == entry.TitlePosition && title.rect == entry.BadgeTitleRect
+                && title.localScale == entry.BadgeScale && entry.BadgeFont == entry.Title.font
+                && entry.BadgeMaterial == entry.Title.fontSharedMaterial && entry.BadgeSize == entry.Title.fontSize
+                && entry.BadgeStyle == entry.Title.fontStyle && entry.BadgeText == text) return;
+            if (entry.Badge == null)
+            {
+                var root = new GameObject("shift.toolbox.tablet-pin", typeof(RectTransform), typeof(TextMeshProUGUI), typeof(LayoutElement));
+                root.transform.SetParent(entry.Title.transform.parent, false);
+                root.GetComponent<LayoutElement>().ignoreLayout = true;
+                entry.Badge = root.GetComponent<TextMeshProUGUI>();
+                entry.Badge.raycastTarget = false;
+                entry.Badge.enableWordWrapping = false;
+                entry.Badge.alignment = TextAlignmentOptions.MidlineLeft;
+            }
+            var badge = entry.Badge;
+            badge.font = entry.Title.font;
+            badge.fontSharedMaterial = entry.Title.fontSharedMaterial;
+            badge.fontSize = entry.Title.fontSize;
+            badge.fontStyle = entry.Title.fontStyle;
+            badge.alignment = TextAlignmentOptions.MidlineLeft;
+            badge.enableWordWrapping = false;
+            badge.overflowMode = TextOverflowModes.Ellipsis;
+            badge.color = RenderHandler.GetColorFromPalette(RenderHandler.ColorPalette.DarkOrange);
+            if (badge.text != text) badge.text = text;
+            var rect = badge.rectTransform;
+            if (!entry.TitleReserved || title.sizeDelta != entry.TitleSize)
+                entry.RawTitleSize = title.sizeDelta;
+            if (!entry.TitleReserved || title.anchoredPosition != entry.TitlePosition)
+                entry.RawTitlePosition = title.anchoredPosition;
+            title.sizeDelta = entry.RawTitleSize;
+            title.anchoredPosition = entry.RawTitlePosition;
+            float width = Math.Min(title.rect.width * .45f, badge.GetPreferredValues(text).x + 4);
+            rect.anchorMin = rect.anchorMax = Vector2.zero;
+            rect.pivot = new Vector2(0, .5f);
+            rect.localScale = title.localScale;
+            rect.sizeDelta = new Vector2(width, title.rect.height);
+            rect.position = title.TransformPoint(new Vector3(title.rect.xMin, title.rect.center.y, 0));
+            entry.TitleSize = entry.RawTitleSize - new Vector2(width, 0);
+            entry.TitlePosition = entry.RawTitlePosition + new Vector2(width * (1 - title.pivot.x) * title.localScale.x, 0);
+            title.sizeDelta = entry.TitleSize;
+            title.anchoredPosition = entry.TitlePosition;
+            entry.TitleReserved = true;
+            entry.BadgeFont = entry.Title.font; entry.BadgeMaterial = entry.Title.fontSharedMaterial;
+            entry.BadgeSize = entry.Title.fontSize; entry.BadgeStyle = entry.Title.fontStyle; entry.BadgeText = text;
+            entry.BadgeTitleRect = title.rect; entry.BadgeScale = title.localScale;
         }
 
         internal static void TabletClicked(GameObject panel, PointerEventData pointer) => Guard(() =>
         {
-            if (!ConsumePinClick(pointer) || Plugin.CfgWindowPin?.Value != true || panel == null || !panel.activeInHierarchy) return;
+            bool middle = pointer?.button == PointerEventData.InputButton.Middle && ConsumePinClick(pointer);
+            if (pointer == null || !InputAvailable
+                || Plugin.CfgWindowPin?.Value != true || panel == null || !panel.activeInHierarchy) return;
             var frame = panel.GetComponent<NegotiationTabletFrame>();
-            if (frame?.clientName == null) return;
+            if (frame?.clientName == null || !TitleHit(frame.clientName.rectTransform, pointer, frame.clientName.rectTransform.rect.height)
+                || pointer.button == PointerEventData.InputButton.Middle && !middle
+                || !WindowGestureRules.PinClick(Shift, pointer.button == PointerEventData.InputButton.Middle,
+                    pointer.clickCount, PinBusy || pointer.dragging, true)) return;
+            ToggleTablet(panel, frame.clientName);
+        });
+
+        private static void ToggleTablet(GameObject panel, TextMeshProUGUI title)
+        {
             var entry = Pinned.Find(p => p.Panel == panel);
-            entry ??= new PinnedWindow { Panel = panel, Title = frame.clientName, Overflow = frame.clientName.overflowMode };
+            entry ??= new PinnedWindow { Panel = panel, Title = title, Overflow = title.overflowMode };
             if (WindowGestureRules.TogglePin(Pinned, entry)) DecorateTablet(entry);
             else Restore(entry);
             Raise(entry.Rect);
-        });
+        }
 
         internal static void TabletFocused(UIDragHandler drag) => Guard(() =>
         {
             if (drag != null) Raise(drag.transform as RectTransform);
-        });
-
-        internal static void TabletRefreshed(NegociationUIManager manager) => Guard(() =>
-        {
-            if (manager == null || Plugin.CfgWindowPin?.Value != true) return;
-            var entry = Pinned.Find(p => p.Panel != null && p.Panel == manager.uiObject);
-            if (entry != null) DecorateTablet(entry);
         });
 
         internal static void Tick() => Guard(() =>
@@ -196,6 +330,7 @@ namespace ShiftToolbox
                 if (panel != null && panel.GetComponent<NegotiationPinInput>() == null)
                     panel.AddComponent<NegotiationPinInput>();
             }
+            UpdateControls();
             if (_pinPressAllowed && (!Available || PinBusy || !Shift || ToolboxPanel.SuppressHotkeys))
                 _pinPressAllowed = false;
             for (int i = Pinned.Count - 1; i >= 0; i--)
@@ -204,11 +339,15 @@ namespace ShiftToolbox
                 if (Plugin.CfgWindowPin?.Value == true && entry.Rect != null && entry.Visible)
                 {
                     if (entry.Panel != null) DecorateTablet(entry);
-                    Raise(entry.Rect);
                     continue;
                 }
                 Pinned.RemoveAt(i);
                 Restore(entry);
+            }
+            if (Pinned.Count == 0 && _pinRoot != null)
+            {
+                UnityEngine.Object.Destroy(_pinRoot.gameObject);
+                _pinRoot = null;
             }
         });
 
@@ -216,32 +355,246 @@ namespace ShiftToolbox
         {
             Guard(() =>
             {
-                if (!Available || Plugin.CfgWindowSnap?.Value != true || !Shift
+                if (!InputAvailable || !SnapRequested(Shift)
                     || pointer?.button != PointerEventData.InputButton.Left) return;
                 var window = node?.FindParentWindow();
                 var rect = window?.rectTransform;
                 if (rect == null || !window.canMove || !window.IsVisible() || rect.position == before
-                    || rect.rect.size != size || !(rect.parent is RectTransform parent)
+                    || new Vector2(window.widthPixels, window.heightPixels) != size || !(rect.parent is RectTransform parent)
                     || WindowsHandler.current == null) return;
-                var others = new List<PanelBounds>();
-                foreach (var other in WindowsHandler.current.visibleWindows)
-                    if (other != window && other.canMove && other.IsVisible() && other.rectTransform != null
-                        && other.rectTransform.parent == parent)
-                        others.Add(NativeUi.Bounds(other.rectTransform, parent));
-                var current = NativeUi.Bounds(rect, parent);
-                var next = WindowSnap.Align(current, others, parent.rect.width, parent.rect.height);
-                rect.position += parent.TransformVector(new Vector3(next.X - current.X, current.Y - next.Y, 0));
+                // Finish snapping after native and third-party drag callbacks update geometry.
+                _pendingSnap = window;
+                _pendingSnapSize = size;
             });
+        }
+
+        internal static bool SnapRequested(bool shift) => WindowGestureRules.SnapEnabled(Plugin.CfgWindowSnap?.Value == true,
+            Plugin.CfgWindowSnapRequiresShift?.Value == true, shift);
+
+        internal static void LateTick() => Guard(() =>
+        {
+            // Native focus callbacks can change parents later in Update.
+            if (Pinned.Count > 0) Raise(Pinned[Pinned.Count - 1].Rect);
+            var window = _pendingSnap;
+            _pendingSnap = null;
+            var rect = window?.rectTransform;
+            if (!InputAvailable || !SnapRequested(Shift) || rect == null || !window.IsVisible()
+                || new Vector2(window.widthPixels, window.heightPixels) != _pendingSnapSize || !(rect.parent is RectTransform parent)
+                || WindowsHandler.current == null) return;
+            Snap(rect, parent, window);
+        });
+
+        private static void Snap(RectTransform rect, RectTransform parent, PixelWindow window)
+        {
+            // PixelWindow roots may have zero size. Clamp in the actual canvas viewport.
+            var canvas = rect.GetComponentInParent<Canvas>();
+            var area = canvas != null ? canvas.rootCanvas.transform as RectTransform : parent;
+            if (area == null || area.rect.width <= 0 || area.rect.height <= 0) return;
+            var others = new List<PanelBounds>();
+            foreach (var other in WindowsHandler.current.visibleWindows)
+                if (other != window && other.canMove && other.IsVisible() && other.rectTransform != null
+                    && (other.rectTransform.parent == parent || Find(window) != null || Find(other) != null))
+                    others.Add(WindowBounds(other, area));
+            var current = WindowBounds(window, area);
+            var next = WindowSnap.Align(current, others, area.rect.width, area.rect.height);
+            rect.position += area.TransformVector(new Vector3(next.X - current.X, current.Y - next.Y, 0));
+        }
+
+        private static PanelBounds WindowBounds(PixelWindow window, RectTransform area)
+        {
+            // PixelWindow lays out its children, not the root RectTransform's rectangle.
+            var rect = window.rectTransform;
+            var topLeft = area.InverseTransformPoint(rect.TransformPoint(Vector3.zero));
+            var bottomRight = area.InverseTransformPoint(rect.TransformPoint(new Vector3(window.widthPixels, -window.heightPixels, 0)));
+            return new PanelBounds(topLeft.x - area.rect.xMin, area.rect.yMax - topLeft.y,
+                bottomRight.x - topLeft.x, topLeft.y - bottomRight.y);
         }
 
         internal static void Disable()
         {
+            _pendingSnap = null;
             _pinPressAllowed = false;
+            foreach (var control in Controls) control.Remove();
+            Controls.Clear();
+            PinButtonArt.Clear();
             while (Pinned.Count > 0)
             {
                 var entry = Pinned[Pinned.Count - 1];
                 Pinned.RemoveAt(Pinned.Count - 1);
                 Restore(entry);
+            }
+            if (_pinRoot != null) UnityEngine.Object.Destroy(_pinRoot.gameObject);
+            _pinRoot = null;
+        }
+
+        private static void UpdateControls()
+        {
+            bool enabled = Available && Plugin.CfgWindowPin?.Value == true && Plugin.CfgWindowPinButton?.Value == true;
+            for (int i = Controls.Count - 1; i >= 0; i--)
+            {
+                var control = Controls[i];
+                if (enabled && control.Visible) { control.Refresh(); continue; }
+                control.Remove(); Controls.RemoveAt(i);
+            }
+            if (!enabled) return;
+            if (WindowsHandler.current != null)
+                foreach (var window in WindowsHandler.current.visibleWindows)
+                    if (window.canMove && window.hasTitle && window.IsVisible() && window.rectTransform != null
+                        && !Controls.Exists(c => ReferenceEquals(c.Window, window)))
+                    {
+                        TextMeshProUGUI title = null;
+                        for (int i = 0; i < window.rectTransform.childCount && title == null; i++)
+                            title = window.rectTransform.GetChild(i).GetComponent<TextMeshProUGUI>();
+                        if (title != null) Controls.Add(new PinControl(window, null, title));
+                    }
+            var panel = NegociationUIManager.Instance?.uiObject;
+            var frame = panel != null && panel.activeInHierarchy ? panel.GetComponent<NegotiationTabletFrame>() : null;
+            if (frame?.clientName != null && !Controls.Exists(c => c.Panel == panel))
+                Controls.Add(new PinControl(null, panel, frame.clientName));
+        }
+
+        private sealed class PinControl
+        {
+            internal readonly PixelWindow Window;
+            internal readonly GameObject Panel;
+            private readonly TextMeshProUGUI _title;
+            private readonly GameObject _root;
+            private readonly Button _button;
+            private readonly Image _image;
+            private RectTransform _close;
+            private Vector2 _rawSize, _size;
+            internal bool Visible => _root != null && _title != null && (Window != null
+                ? Window.handler != null && Window.IsVisible() : Panel != null && Panel.activeInHierarchy);
+            internal PinControl(PixelWindow window, GameObject panel, TextMeshProUGUI title)
+            {
+                Window = window; Panel = panel; _title = title;
+                _root = new GameObject("shift.toolbox.pin", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+                _root.transform.SetParent(title.transform.parent, false);
+                _root.GetComponent<LayoutElement>().ignoreLayout = true;
+                _image = _root.GetComponent<Image>();
+                _image.color = Color.white;
+                _button = _root.GetComponent<Button>(); _button.targetGraphic = _image;
+                _button.transition = Selectable.Transition.SpriteSwap;
+                _button.navigation = new Navigation { mode = Navigation.Mode.None };
+                _button.onClick.AddListener(() => Guard(() =>
+                {
+                    if (!InputAvailable || PinBusy || !Visible || Plugin.CfgWindowPin?.Value != true) return;
+                    if (Window != null) Toggle(Window); else ToggleTablet(Panel, _title);
+                    Refresh();
+                }));
+                _root.AddComponent<PinButtonTooltip>();
+                _rawSize = _size = title.rectTransform.sizeDelta;
+                Refresh();
+            }
+
+            private void FindClose()
+            {
+                if (_close != null) return;
+                if (Panel != null)
+                {
+                    var frame = Panel.GetComponent<NegotiationTabletFrame>();
+                    _close = frame?.closeButton != null ? frame.closeButton.transform as RectTransform : null;
+                    if (_close != null) _root.transform.SetParent(_close.parent, false);
+                    return;
+                }
+                // Public UI components only: never reflect into PixelWindow's private close node.
+                var parent = _root.transform.parent;
+                for (int i = 0; i < parent.childCount; i++)
+                {
+                    var node = parent.GetChild(i).GetComponent<TreeNodeRender>();
+                    var image = node != null ? node.image : null;
+                    if (image?.sprite != null && image.sprite.name.StartsWith("border_top_button_x", StringComparison.Ordinal))
+                    { _close = node.rectTransform; return; }
+                }
+            }
+
+            internal void Refresh()
+            {
+                if (!Visible) return;
+                var title = _title.rectTransform;
+                if (title.sizeDelta != _size) _rawSize = title.sizeDelta;
+                var rect = (RectTransform)_root.transform;
+                FindClose();
+                if (_close != null)
+                {
+                    _root.SetActive(true);
+                    rect.anchorMin = _close.anchorMin; rect.anchorMax = _close.anchorMax;
+                    rect.pivot = _close.pivot;
+                    rect.localScale = _close.localScale;
+                    rect.localRotation = _close.localRotation;
+                    rect.sizeDelta = _close.sizeDelta;
+                    rect.anchoredPosition = _close.anchoredPosition + new Vector2(
+                        WindowGestureRules.PinButtonOffset(_close.rect.width, _close.localScale.x), 0);
+                    // Preserve third-party header buttons: place before the existing control group.
+                    AvoidHeaderControls(rect);
+                    if (Panel != null) { RefreshArt(); return; }
+                    var pinLeft = title.InverseTransformPoint(rect.TransformPoint(new Vector3(rect.rect.xMin, 0, 0))).x;
+                    float rawWidth = title.rect.width + _rawSize.x - title.sizeDelta.x;
+                    float available = title.pivot.x < .999f ? (pinLeft - 2) / (1 - title.pivot.x) : pinLeft >= 2 ? rawWidth : 0;
+                    float width = Math.Max(0, Math.Min(rawWidth, available));
+                    _size = new Vector2(_rawSize.x + width - rawWidth, _rawSize.y);
+                    title.sizeDelta = _size;
+                }
+                else
+                {
+                    // Do not guess tablet geometry if its native close control is unavailable.
+                    if (Panel != null) { _root.SetActive(false); return; }
+                    rect.anchorMin = rect.anchorMax = new Vector2(Mathf.Lerp(title.anchorMin.x, title.anchorMax.x, title.pivot.x),
+                        Mathf.Lerp(title.anchorMin.y, title.anchorMax.y, title.pivot.y));
+                    rect.pivot = new Vector2(1, .5f);
+                    rect.sizeDelta = new Vector2(14, 14);
+                    rect.anchoredPosition = title.anchoredPosition + new Vector2(-title.pivot.x * title.rect.width - 4,
+                        (.5f - title.pivot.y) * title.rect.height);
+                }
+                RefreshArt();
+            }
+
+            private void RefreshArt()
+            {
+                bool pinned = Window != null ? Find(Window) != null : Pinned.Exists(p => p.Panel == Panel);
+                var normal = PinButtonArt.Get(pinned);
+                if (_image.sprite != normal)
+                {
+                    _image.sprite = normal;
+                    _button.spriteState = new SpriteState { highlightedSprite = PinButtonArt.Get(pinned, 1),
+                        pressedSprite = PinButtonArt.Get(pinned, 2), selectedSprite = PinButtonArt.Get(pinned, 1) };
+                }
+                _root.transform.SetAsLastSibling();
+            }
+
+            private void AvoidHeaderControls(RectTransform rect)
+            {
+                var parent = (RectTransform)rect.parent;
+                // At most one move per sibling per pass; repeat for arbitrarily ordered header controls.
+                for (int pass = 0; pass < parent.childCount; pass++)
+                {
+                    bool moved = false;
+                    var own = NativeUi.Bounds(rect, parent);
+                    for (int i = 0; i < parent.childCount; i++)
+                    {
+                        var child = parent.GetChild(i) as RectTransform;
+                        if (child == null || child == rect || child == _close || !child.gameObject.activeInHierarchy) continue;
+                        var node = child.GetComponent<TreeNodeRender>();
+                        if (child.GetComponent<Button>() == null && !(node?.eventHandler?.mouseClickFunc?.Count > 0)) continue;
+                        var other = NativeUi.Bounds(child, parent);
+                        if (own.X < other.X + other.Width && own.X + own.Width > other.X
+                            && own.Y < other.Y + other.Height && own.Y + own.Height > other.Y)
+                        {
+                            rect.anchoredPosition += new Vector2(other.X - own.X - own.Width - 2, 0);
+                            moved = true; break;
+                        }
+                    }
+                    if (!moved) break;
+                }
+            }
+
+            internal void Remove()
+            {
+                if (Window != null && _title != null)
+                {
+                    if (_title.rectTransform.sizeDelta == _size) _title.rectTransform.sizeDelta = _rawSize;
+                }
+                if (_root != null) { _root.SetActive(false); UnityEngine.Object.Destroy(_root); }
             }
         }
 
@@ -254,16 +607,38 @@ namespace ShiftToolbox
         }
     }
 
+    internal sealed class PinButtonTooltip : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+    {
+        private bool _hovered;
+        private string _text;
+        private RichText _content;
+        public void OnPointerEnter(PointerEventData eventData) { _hovered = true; Show(); }
+        public void OnPointerExit(PointerEventData eventData) => Clear();
+        private void Update() { if (_hovered) Show(); }
+        private void OnDisable() => Clear();
+        private void Show()
+        {
+            if (OverlayHandler.current == null) return;
+            string text = InspectionLocale.Text("置顶 / 取消置顶", "Pin / unpin window");
+            if (_content == null || _text != text)
+            {
+                _text = text;
+                _content = new RichTextBuilder().Add(text).Build();
+            }
+            // Native compact item-tooltip renderer, not the fixed-height CustomUI prefab.
+            OverlayHandler.current.ShowTooltip(Input.mousePosition, new Vector2(16, 0), _content);
+        }
+        private void Clear()
+        {
+            if (_hovered && OverlayHandler.current != null) OverlayHandler.current.HideTooltip();
+            _hovered = false;
+        }
+    }
+
     internal sealed class NegotiationPinInput : MonoBehaviour, IPointerDownHandler, IPointerClickHandler
     {
         public void OnPointerDown(PointerEventData eventData) => NativeWindowGestures.PointerPressed(eventData);
         public void OnPointerClick(PointerEventData eventData) => NativeWindowGestures.TabletClicked(gameObject, eventData);
-    }
-
-    [HarmonyPatch(typeof(NegociationUIManager), "RefreshClientHeader")]
-    internal static class NativeTabletHeaderPatch
-    {
-        [HarmonyPostfix] private static void Postfix(NegociationUIManager __instance) => NativeWindowGestures.TabletRefreshed(__instance);
     }
 
     [HarmonyPatch(typeof(UIDragHandler), nameof(UIDragHandler.MoveFront))]
@@ -306,9 +681,10 @@ namespace ShiftToolbox
         [HarmonyPostfix]
         private static void Postfix(TreeNodeRender __instance, PointerEventData eventData)
         {
-            if (!NativeWindowGestures.ConsumePinClick(eventData)) return;
+            bool middle = eventData?.button == PointerEventData.InputButton.Middle && NativeWindowGestures.ConsumePinClick(eventData);
+            if (eventData == null || eventData.button == PointerEventData.InputButton.Middle && !middle) return;
             NativeWindowGestures.Clicked(__instance, eventData);
-            PinnedCompositionTooltip.Clicked(__instance, eventData);
+            if (middle) PinnedCompositionTooltip.Clicked(__instance, eventData);
         }
     }
     [HarmonyPatch(typeof(TreeNodeRender), nameof(TreeNodeRender.OnPointerDown))]
@@ -323,8 +699,9 @@ namespace ShiftToolbox
         [HarmonyPrefix]
         private static void Prefix(TreeNodeRender __instance, out (Vector3 position, Vector2 size) __state)
         {
-            var rect = __instance.FindParentWindow()?.rectTransform;
-            __state = rect == null ? default : (rect.position, rect.rect.size);
+            var window = __instance.FindParentWindow();
+            var rect = window?.rectTransform;
+            __state = rect == null ? default : (rect.position, new Vector2(window.widthPixels, window.heightPixels));
         }
         [HarmonyPostfix]
         private static void Postfix(TreeNodeRender __instance, PointerEventData eventData,

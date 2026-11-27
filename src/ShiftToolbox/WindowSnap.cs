@@ -5,6 +5,11 @@ namespace ShiftToolbox
 {
     internal static class WindowGestureRules
     {
+        internal static bool SnapEnabled(bool enabled, bool requiresShift, bool shift) => enabled && (!requiresShift || shift);
+        internal static bool TitleHit(float x, float y, float width, float titleHeight, float rightControls = 22) =>
+            x >= 0 && x < width - rightControls && y <= 0 && y >= -titleHeight;
+        internal static float PinButtonOffset(float width, float scale, float gap = 2) =>
+            -Math.Abs(width * scale) - gap;
         internal static string PinLabel(string locale) => LocalePolicy.Text(locale, "[置顶]", "[PIN]");
         internal static bool TogglePin<T>(List<T> pins, T entry)
         {

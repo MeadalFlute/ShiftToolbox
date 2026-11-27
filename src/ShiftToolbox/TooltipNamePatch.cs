@@ -12,7 +12,7 @@ namespace ShiftToolbox
     {
         private static int _depth;
 
-        internal static bool Active => ToolboxIntegration.Active && _depth > 0;
+        internal static bool Active => ToolboxIntegration.Active && Plugin.TooltipChangesEnabled && _depth > 0;
 
         internal static void Push() { _depth++; }
 
@@ -78,6 +78,7 @@ namespace ShiftToolbox
                     return;
                 }
 #endif
+                // Leave unrelated display-name postfixes (animals, equipment, etc.) untouched.
                 if (LiquidComposition.NoRename(__instance)) return;
                 var analysis = LiquidComposition.Analyze(__instance);
                 if (analysis == null) return;

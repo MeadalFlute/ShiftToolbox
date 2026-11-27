@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Xml.Linq;
 using UnityEngine;
@@ -13,6 +12,7 @@ namespace ShiftToolbox
         private T _value;
         private readonly ModConfig _owner;
         private readonly string _key;
+        internal string Key => _key;
         internal ConfigEntry(T value, ModConfig owner, string key)
         { _value = value; _owner = owner; _key = key; }
         internal T Value
@@ -33,46 +33,79 @@ namespace ShiftToolbox
     internal sealed class ModConfig
     {
         private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
-        private readonly string _path;
+        internal const string FileName = "ShiftToolbox.settings.xml";
+        private readonly Func<string, string> _read;
+        private readonly Action<string, string> _write;
+        private readonly Action<string> _warn;
+        private string _knownGood;
+        private readonly HashSet<string> _explicitKeys = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, Action<string>> _bindings = new(StringComparer.Ordinal);
         internal bool SaveOnConfigSet { get; set; }
-        internal ModConfig() : this(Path.Combine(Application.persistentDataPath, "ShiftToolbox.settings.xml")) { }
-        internal ModConfig(string path)
+        internal ModConfig() : this(ToolboxFiles.Read, ToolboxFiles.Write) { }
+        internal ModConfig(Func<string, string> read, Action<string, string> write)
+            : this(read, write, message => Debug.LogWarning(message)) { }
+        internal ModConfig(Func<string, string> read, Action<string, string> write, Action<string> warn)
         {
-            _path = path;
-            if (File.Exists(_path))
+            _read = read; _write = write; _warn = warn;
+            string text = read(FileName);
+            if (text != null && TryLoad(text)) return;
+            if (text != null)
             {
                 try
                 {
-                    foreach (var entry in XDocument.Load(_path).Root.Elements("Entry"))
-                        _values[(string)entry.Attribute("key")] = (string)entry.Attribute("value");
+                    write(FileName + ".unreadable-" + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff"), text);
                 }
-                catch (Exception e)
-                {
-                    Debug.LogWarning("[ShiftToolbox] Configuration unreadable; preserving original: " + e.Message);
-                    File.Copy(_path, _path + ".unreadable-" + DateTime.Now.ToString("yyyyMMddHHmmss"), false);
-                }
+                catch (Exception e) { warn("[ShiftToolbox] Cannot preserve unreadable settings: " + e.Message); }
             }
+            string backup = read(FileName + ".bak");
+            if (backup != null) TryLoad(backup);
         }
-        internal void Set(string key, string value) => _values[key] = value;
-        internal void ImportLegacy()
+        private bool TryLoad(string text)
         {
-            if (_values.ContainsKey("Migration.QuickSL099")) return;
-            string path = Path.Combine(Path.GetDirectoryName(_path), "PSTools.settings.xml");
-            if (File.Exists(path))
-            {
-                try
-                {
-                    foreach (var entry in XDocument.Load(path).Root.Elements("Entry"))
-                    {
-                        string key = (string)entry.Attribute("key"), value = (string)entry.Attribute("value");
-                        if (key == null || value == null || _values.ContainsKey(key)) continue;
-                        if (LegacyToolKey(key)) _values[key] = value;
-                    }
-                }
-                catch (Exception e) { EventLog.Write("[Migration] legacy settings unreadable; retry next start: " + e.Message); return; }
-            }
-            _values["Migration.QuickSL099"] = "true";
+            try { Load(text); _knownGood = text; return true; }
+            catch (Exception e) { _warn("[ShiftToolbox] Configuration unreadable; trying backup/defaults: " + e.Message); return false; }
         }
+        private void Load(string text)
+        {
+            var root = XDocument.Parse(text).Root;
+            if (root == null || root.Name != "ShiftToolbox") throw new FormatException("Invalid Shift Toolbox settings root.");
+            var values = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var entry in root.Elements("Entry"))
+            {
+                string key = (string)entry.Attribute("key"), value = (string)entry.Attribute("value");
+                if (key == null || value == null) throw new FormatException("Invalid settings entry.");
+                values[key] = value;
+            }
+            foreach (var pair in values) { _values[pair.Key] = pair.Value; _explicitKeys.Add(pair.Key); }
+        }
+        internal void Set(string key, string value) { _values[key] = value; _explicitKeys.Add(key); }
+        internal void MigratePanelHotkey()
+        {
+            if (_values.ContainsKey("Migration.PanelDefaultF8")) return;
+            if (!_values.TryGetValue("Panel.KeyTogglePanel", out string key) || key == "None")
+                _values["Panel.KeyTogglePanel"] = "F8";
+            _values["Migration.PanelDefaultF8"] = "true";
+        }
+        internal bool ImportLegacy(IDictionary<string, string> values)
+        {
+            if (!NeedsLegacyImport || values == null) return false;
+            bool autoSave = SaveOnConfigSet;
+            SaveOnConfigSet = false;
+            try
+            {
+                foreach (var pair in values)
+                {
+                    if (pair.Key == null || pair.Value == null || _explicitKeys.Contains(pair.Key) || !LegacyToolKey(pair.Key)) continue;
+                    _values[pair.Key] = pair.Value;
+                    if (_bindings.TryGetValue(pair.Key, out var apply)) apply(pair.Value);
+                    _explicitKeys.Add(pair.Key);
+                }
+                _values["Migration.QuickSL099"] = "true";
+                return true;
+            }
+            finally { SaveOnConfigSet = autoSave; }
+        }
+        internal bool NeedsLegacyImport => !_values.ContainsKey("Migration.QuickSL099");
         internal static bool LegacyToolKey(string key) => key.StartsWith("AutoAppraisal.", StringComparison.Ordinal)
             || key == "Dialogue.SkipCustomerDialogue" || key.StartsWith("Inspection.", StringComparison.Ordinal)
             || key.StartsWith("WaterQuality.", StringComparison.Ordinal) || key.StartsWith("Chemistry.", StringComparison.Ordinal)
@@ -82,27 +115,30 @@ namespace ShiftToolbox
         {
             string fullKey = section + "." + key;
             T value = defaultValue;
-            if (_values.TryGetValue(fullKey, out string raw))
+            T Parse(string raw)
             {
                 try
                 {
-                    value = (T)(typeof(T).IsEnum ? Enum.Parse(typeof(T), raw, true)
+                    return (T)(typeof(T).IsEnum ? Enum.Parse(typeof(T), raw, true)
                         : Convert.ChangeType(raw, typeof(T), CultureInfo.InvariantCulture));
                 }
-                catch { value = defaultValue; }
+                catch { return defaultValue; }
             }
+            if (_values.TryGetValue(fullKey, out string raw)) value = Parse(raw);
             _values[fullKey] = Convert.ToString(value, CultureInfo.InvariantCulture);
-            return new ConfigEntry<T>(value, this, fullKey);
+            var bound = new ConfigEntry<T>(value, this, fullKey);
+            _bindings[fullKey] = text => bound.Value = Parse(text);
+            return bound;
         }
         internal void Save()
         {
             var doc = new XDocument(new XElement("ShiftToolbox",
                 _values.OrderBy(pair => pair.Key).Select(pair => new XElement("Entry",
                     new XAttribute("key", pair.Key), new XAttribute("value", pair.Value)))));
-            string temp = _path + ".tmp";
-            doc.Save(temp);
-            if (File.Exists(_path)) File.Replace(temp, _path, _path + ".bak");
-            else File.Move(temp, _path);
+            string text = doc.ToString();
+            if (_knownGood != null) _write(FileName + ".bak", _knownGood);
+            _write(FileName, text);
+            _knownGood = text;
         }
     }
 

@@ -41,7 +41,7 @@ namespace ShiftToolbox
 #if MONO
         private static void OnTooltip(RichTextBuilder builder, GameItem item)
         {
-            if (!ToolboxIntegration.Active || builder == null || item == null) return;
+            if (!ToolboxIntegration.Active || !Plugin.TooltipChangesEnabled || builder == null || item == null) return;
             try { WaterQualityPatch.AddTooltip(builder, item); }
             catch (Exception e) { Warn("water", e); }
             try { WineAppraisal.AddTooltip(builder, item); }

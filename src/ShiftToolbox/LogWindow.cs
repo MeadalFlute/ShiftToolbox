@@ -72,23 +72,18 @@ namespace ShiftToolbox
         private static string ReadTail()
         {
             string path = EventLog.Path;
-            if (!File.Exists(path)) return InspectionLocale.Text("日志还没有生成：\n", "Log not created yet:\n") + path;
             var lines = new System.Collections.Generic.List<string>(MaxLines);
             try
             {
-                // 只读尾部，避免把整份日志读进内存。
-                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                string text = ToolboxFiles.Read(EventLog.FileName);
+                if (text == null) return InspectionLocale.Text("日志还没有生成：\n", "Log not created yet:\n") + path;
+                using (var reader = new StringReader(text))
                 {
-                    long start = Math.Max(0, stream.Length - 512 * 1024);
-                    stream.Seek(start, SeekOrigin.Begin);
-                    using (var reader = new StreamReader(stream, Encoding.UTF8))
+                    string line;
+                    while ((line = reader.ReadLine()) != null)
                     {
-                        string line;
-                        while ((line = reader.ReadLine()) != null)
-                        {
-                            lines.Add(line);
-                            if (lines.Count > MaxLines) lines.RemoveAt(0);
-                        }
+                        lines.Add(line);
+                        if (lines.Count > MaxLines) lines.RemoveAt(0);
                     }
                 }
             }

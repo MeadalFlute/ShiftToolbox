@@ -10,6 +10,9 @@
     <Compile Include="../../src/ShiftToolbox/ReactionCompletion.cs" Link="ReactionCompletion.cs" />
     <Compile Include="../../src/ShiftToolbox/FacilityProjection.cs" Link="FacilityProjection.cs" />
     <Compile Include="../../src/ShiftToolbox/WindowSnap.cs" Link="WindowSnap.cs" />
+    <Compile Include="../../src/ShiftToolbox/PinButtonArt.cs" Link="PinButtonArt.cs" />
+    <Compile Include="../../src/ShiftToolbox/SettingsSearch.cs" Link="SettingsSearch.cs" />
+    <Compile Include="../../src/ShiftToolbox/TooltipCompatibility.cs" Link="TooltipCompatibility.cs" />
     <Compile Include="../../src/ShiftToolbox/RapidBoiling.cs" Link="RapidBoiling.cs" />
   </ItemGroup>
 </Project>

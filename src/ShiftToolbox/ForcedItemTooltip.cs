@@ -15,12 +15,14 @@ namespace ShiftToolbox
             try
             {
                 var store = Plugin.Store();
-                bool ready = ItemDetailsInput.Held && store != null && !store.cinematicMode
+                var drag = ItemMouseDragHandler.current;
+                bool force = TooltipCompatibilityRules.Force(ItemDetailsInput.Held, drag?.IsDraggingItem == true,
+                    ItemSelectHandler.current?.IsEquipped == true, Input.GetMouseButton(0) || Input.GetMouseButton(1));
+                bool ready = force && store != null && !store.cinematicMode
                     && MainMenuUIController.Instance == null && !ToolboxIntegration.Busy
                     && !CurrentConverterHelper.isNightCycle && !UIDragHandler.isDraggingAnyUI
                     && OverlayHandler.current != null && UnityEngine.EventSystems.EventSystem.current != null;
                 if (!ready) { Clear(); return; }
-                var drag = ItemMouseDragHandler.current;
                 var source = drag?.IsDraggingItem == true ? drag.GetCurrentItem() as GameItemElement : null;
                 var item = RenderHandler.RaycastElement<GameItemElement>(Input.mousePosition, source?.fakeBackground);
                 if (item == null || ReferenceEquals(item, source)

@@ -21,7 +21,7 @@ namespace ShiftToolbox
         // Only mod-owned UI references. Never attach a PixelElement to the game's window graph.
         private static readonly List<Entry> Entries = new();
         private static string _error;
-        private static bool Ready => InspectionLocale.AnnotationsReady && Plugin.Store() != null
+        private static bool Ready => Plugin.ItemDetailsEnabled && InspectionLocale.AnnotationsReady && Plugin.Store() != null
             && MainMenuUIController.Instance == null && !ToolboxIntegration.Busy
             && !CurrentConverterHelper.isNightCycle;
 

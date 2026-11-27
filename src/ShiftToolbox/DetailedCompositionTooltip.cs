@@ -106,13 +106,14 @@ namespace ShiftToolbox
         }
 
         internal static bool PipeDetailsEnabled(bool shiftHeld)
-            => Plugin.CfgPipeComposition?.Value == true && shiftHeld;
+            => Plugin.ItemDetailsEnabled && Plugin.CfgPipeComposition?.Value == true && shiftHeld;
 
         internal static bool PipeTooltipVisible(GameItem item, bool nativeVisible, bool shiftHeld)
             => nativeVisible || PipeDetailsEnabled(shiftHeld) && TryPipePurity(item, out _);
 
         internal static void AddDetailsHint(RichTextBuilder builder, GameItem item)
         {
+            if (!Plugin.ItemDetailsEnabled || !Plugin.TooltipChangesEnabled) return;
             var key = Plugin.CfgKeyDetails?.Value ?? KeyCode.LeftShift;
             if (ShiftHeld || key == KeyCode.None || !InspectionLocale.AnnotationsReady) return;
             bool available = item?.identifier == "faucet"
@@ -174,7 +175,7 @@ namespace ShiftToolbox
 
         internal static RichText BuildDetails(GameItem item, TextMeshProUGUI renderer = null)
         {
-            if (item == null || !InspectionLocale.AnnotationsReady) return null;
+            if (!Plugin.ItemDetailsEnabled || item == null || !InspectionLocale.AnnotationsReady) return null;
             var builder = new RichTextBuilder(item.identifier == "faucet" ? 100 : 72);
             if (item.identifier == "faucet")
             {

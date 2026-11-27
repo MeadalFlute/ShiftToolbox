@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using UnityEngine;
@@ -24,11 +23,12 @@ namespace ShiftToolbox
     }
     internal static class EventLog
     {
-        internal static string Path => System.IO.Path.Combine(Application.persistentDataPath, "ShiftToolbox.log");
+        internal const string FileName = "ShiftToolbox.log";
+        internal static string Path => ToolboxFiles.FullPath(FileName);
         internal static bool Verbose => Plugin.CfgVerboseLog?.Value == true;
         internal static void Write(string text)
         {
-            try { RollingLog.Append(Path, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + " " + text); }
+            try { RollingLog.Append(FileName, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + " " + text); }
             catch (Exception e) { Plugin.LogSource?.LogWarning("Log write failed: " + e.Message); }
             Plugin.LogSource?.LogInfo(text);
         }

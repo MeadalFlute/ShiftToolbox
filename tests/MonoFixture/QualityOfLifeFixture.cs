@@ -12,12 +12,34 @@ public static partial class OfflineMonoFixture
         var plugin = mod.GetType("ShiftToolbox.Plugin", true);
         var boolType = mod.GetType("ShiftToolbox.ConfigEntry`1", true).MakeGenericType(typeof(bool));
         object Setting(bool value) => boolType.GetConstructors(All)[0].Invoke(new object[] { value, null, "qol-fixture" });
-        string[] fields = { "CfgUnlockMachineModules", "CfgCompositionCurrent", "CfgCompositionExpected", "CfgCompositionGrade" };
+        string[] fields = { "CfgUnlockMachineModules", "CfgCompositionCurrent", "CfgCompositionExpected", "CfgCompositionGrade", "CfgTooltipChanges", "CfgItemDetails", "CfgPipeComposition" };
         var old = new object[fields.Length];
         for (int i = 0; i < fields.Length; i++) old[i] = plugin.GetField(fields[i], All).GetValue(null);
         void Set(string field, bool value) => plugin.GetField(field, All).SetValue(null, Setting(value));
         try
         {
+            var scope = mod.GetType("ShiftToolbox.TooltipNameScope", true);
+            scope.GetMethod("Push", All).Invoke(null, null);
+            try
+            {
+                for (int mask = 0; mask < 4; mask++)
+                {
+                    bool regular = (mask & 1) != 0, details = (mask & 2) != 0;
+                    Set("CfgTooltipChanges", regular);
+                    Set("CfgItemDetails", details);
+                    Set("CfgPipeComposition", true);
+                    if ((bool)plugin.GetProperty("TooltipChangesEnabled", All).GetValue(null) != regular
+                        || (bool)plugin.GetProperty("ItemDetailsEnabled", All).GetValue(null) != details
+                        || (bool)scope.GetProperty("Active", All).GetValue(null) != regular
+                        || (bool)mod.GetType("ShiftToolbox.DetailedCompositionTooltip", true)
+                            .GetMethod("PipeDetailsEnabled", All).Invoke(null, new object[] { true }) != details)
+                        throw new Exception("Independent tooltip master switches failed: " + mask);
+                }
+            }
+            finally { scope.GetMethod("Pop", All).Invoke(null, null); }
+            Set("CfgTooltipChanges", true);
+            Set("CfgItemDetails", true);
+            Console.WriteLine("PASS independent regular/Shift tooltip master switch combinations");
             var component = mod.GetType("ShiftToolbox.InspectionText", true).GetMethod("Component", All);
             for (int mask = 0; mask < 8; mask++)
             {
@@ -286,6 +308,9 @@ public static partial class OfflineMonoFixture
         dict.Remove("VBE_STATE");
         dict.Remove("LIQUID_CONTAINER_TAG");
         if ((bool)supports.Invoke(null, new[] { item })) throw new Exception("Non-liquid vessel admitted.");
+        Tag("LIQUID_CONTAINER_CAPACITY", 6000000);
+        itemType.GetProperty("identifier", All).SetValue(item, "rat");
+        if (!(bool)noRename.Invoke(null, new[] { item })) throw new Exception("Unrelated animal display name admitted to auto rename.");
         Console.WriteLine("PASS actual game Mono small vessel details: dropper/graduated 1uL-149999uL, no renaming, invalid capacity/non-liquid/VBE exclusion; live localized rows require Unity.");
     }
 

@@ -6,6 +6,13 @@ bytes, `E7CFCCD0…`, API digest matches). Local install now runs `0821EB4E…`,
 to the release asset. No Workshop upload yet; formal split lands about three days later
 with new assets and internal testing.
 
+2026-11-27 11:25 AGPL-3.0: `LICENSE` and the zh/en README license sections are
+committed; GitHub reports AGPL-3.0. Reuse and modification are welcome; the author
+objects to closed-source profiteering from this work but does not object to commercial
+use that gives back to the community (AGPL permits selling, derivatives must stay open).
+Known gap: the `v1.0.0` zip asset has no LICENSE; include it in the next package build
+instead of rewriting the published asset.
+
 2026-11-27 live follow-up: user accepted resize/wrapping and pinning, but checked
 child settings did not visually dim with disabled parents. Native Selectable only
 controls its target graphic. Each owned toggle row now has a CanvasGroup fading

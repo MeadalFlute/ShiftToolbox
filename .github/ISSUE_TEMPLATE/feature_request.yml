@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest an improvement for Shift Toolbox
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How should it work?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Which part of the mod is this about?
+      options:
+        - "Appraisal / inspection"
+        - "Labels (water, brewing, chemistry)"
+        - "Chemistry automation"
+        - "Window gestures / pinning"
+        - "Settings panel"
+        - "Other"

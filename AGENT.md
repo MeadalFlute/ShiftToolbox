@@ -1,5 +1,11 @@
 # Shift Toolbox Development
 
+2026-11-27 10:39 first GitHub publication: new repository `MeadalFlute/ShiftToolbox`,
+`main` = `71cc193`, tag `v1.0.0` with a pre-release (`ShiftToolbox-1.0.0.zip`, 96235
+bytes, `E7CFCCD0…`, API digest matches). Local install now runs `0821EB4E…`, identical
+to the release asset. No Workshop upload yet; formal split lands about three days later
+with new assets and internal testing.
+
 2026-11-27 live follow-up: user accepted resize/wrapping and pinning, but checked
 child settings did not visually dim with disabled parents. Native Selectable only
 controls its target graphic. Each owned toggle row now has a CanvasGroup fading

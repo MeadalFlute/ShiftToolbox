@@ -35,13 +35,13 @@ namespace ShiftToolbox
                 if (store == null || (int)store.storeState != 1 || store.isHandlingShootout
                     || store.isClientBeingArrested) return;
 
-                // 正式版原生空格走 StoreUIManager.Update：
-                //   DismissAdvanceDialogHint → DialogUIManager.OnAdvancePressed → DialoguePhoneUIManager.OnAdvancePressed
-                var tutorial = TutorialUIManager.Instance;
-                if (tutorial != null) tutorial.DismissAdvanceDialogHint();
-
                 var ui = DialogUIManager.Instance;
-                if (ui != null && ui.currentDialog != null)
+                var line = ui != null ? ui.currentDialog : null;
+                var phoneDialog = DialoguePhoneUIManager.Instance;
+                var phoneLine = phoneDialog != null ? phoneDialog.currentDialog : null;
+                // Only read phone state when there is dialogue to consider.
+                if ((line == null && phoneLine == null) || GameFields.PhoneBusy(PhoneUIManager.Instance)) return;
+                if (line != null)
                 {
                     if (!store.isClientArrived || store.currentClientInstance == null) return;
                     if (!Ordinary(store.currentClientInstance.GetClientBlueprint().clientIntent))
@@ -50,8 +50,6 @@ namespace ShiftToolbox
                             store.currentClientInstance.GetClientBlueprint().clientIntent);
                         return;
                     }
-                    if (GameFields.PhoneBusy(PhoneUIManager.Instance)) { Log("skip store: phone busy"); return; }
-                    var line = ui.currentDialog;
                     if (ui.isSecMonologuePlaying || line.title == DialogUIManager.SEC
                         || line.priority >= Dialogue.IMPORTANT_PRIORITY || line.HasChoices())
                     {
@@ -59,19 +57,18 @@ namespace ShiftToolbox
                             $"prio={line.priority} choices={line.HasChoices()})");
                         return;
                     }
+                    DismissHint();
                     ui.OnAdvancePressed();
                     return;
                 }
 
-                // 第二个对话管理器：电话式/新流程对话（枪械定制等）。
-                var phoneDialog = DialoguePhoneUIManager.Instance;
-                if (phoneDialog == null || phoneDialog.currentDialog == null) return;
-                var phoneLine = phoneDialog.currentDialog;
-                if (phoneLine.HasChoices())
+                // Residual dialogue after a call or mod-driven phone-style dialogue without an active call.
+                if (phoneLine.choices.Count != 0)
                 {
                     Log("skip phone: held for choices");
                     return;
                 }
+                DismissHint();
                 phoneDialog.OnAdvancePressed();
                 Log($"skip phone: advanced (title={phoneLine.title} prio={phoneLine.priority})");
             }
@@ -81,6 +78,12 @@ namespace ShiftToolbox
                 Plugin.LogSource.LogWarning("[Dialogue] auto advance disabled for this session: " + e);
                 PanelNotice.Show("对话快进已暂停，请手动继续", true);
             }
+        }
+
+        internal static void DismissHint()
+        {
+            var tutorial = TutorialUIManager.Instance;
+            if (tutorial != null) tutorial.DismissAdvanceDialogHint();
         }
     }
 }

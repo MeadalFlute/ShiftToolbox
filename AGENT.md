@@ -1,5 +1,72 @@
 # Shift Toolbox Development
 
+## Workspace after the move
+
+- Shift Toolbox is the independent Git repository at
+  `D:\Program\GameProject\ProbablyStolen\ShiftToolbox`. Run its Git commands and
+  `scripts/Build.ps1` / `scripts/Test.ps1` from this repository.
+- QuickSL's repository is the sibling `..\ProbablyStolenMod`. Use an explicit
+  frozen peer DLL for joint tests, with no source or build dependency between repos.
+- Put new cross-project communication, code review notes and handoffs in
+  `D:\Program\GameProject\ProbablyStolen\Signboard` (`..\Signboard` from here).
+  Existing records under `research/` and `out/` are historical; old absolute paths
+  in deployment receipts describe the original checkout at the time of deployment.
+- Source lives in `src/ShiftToolbox`, tests in `tests`, and the tracked package
+  manifest in `release/manifest.xml`. Local test logs and frozen DLLs live in `out/`.
+
+## Current development
+
+2026-11-28, 1.0.5 tooltip review follow-up: Item Details (`item_details`) suppresses
+water and wine annotations and duplicate power warnings on normal hover for a
+working hydroponic machine whose native power status is insufficient. Current
+converter forecasts and measured water warnings are retained. Auto naming, the
+hold-for-details hint and other machine warnings remain under the regular tooltip
+master switch. AdvancedUI still suppresses Toolbox tooltip rendering. The blue
+label and green value for hydroponic remaining volume are unchanged: volume sums
+all liquid, and mineral percentage uses only water and minerals by design.
+
+`Dialogue.SkipCustomerDialogue` also skips routine greetings when an outgoing
+call connects. 1.0.1 only polled native manual advance and stopped at choice
+nodes; quick dial often starts at a choice whose text and buttons still have
+native delays. Since 1.0.2 the fast path is scoped to `PhoneUIManager.StartPhoneDialog`,
+starts the game dialogue at its first safe menu, and shows its native option
+buttons immediately. Dialogue after choosing keeps the game's pacing. The Coffee
+Delight single greeting uses the existing callback that opens the order window.
+Commissary has the same defensive support but has no registered stock number in
+the tested 1.0.0.16 game build.
+Ringing, introductions, important/scripted branches and other no-choice calls
+keep their original timing. No settings or save migration is involved.
+
+1.0.3 closes the tutorial advance hint, checks choice capacity and labels
+before accelerating, logs the selected route, and skips the phone-busy probe
+when there is no dialogue. The compatibility text now explains the regular
+tooltip master switch. Offline fixtures exercise the tooltip dispatch and the
+phone completion sequence with test callbacks; Unity timing needs live acceptance.
+
+Verification: release build, 71 rules, 54 native hooks, zero-capability loader scan,
+standalone game Mono fixture and the frozen QuickSL protocol test passed.
+Deployed 1.0.5 with the game closed; installed DLL and manifest match the build,
+117 player files were verified unchanged, and no settings were migrated.
+Backup and receipt: `out/deploy-20261128-234223/deployment.json`.
+Tooltip review response: `../Signboard/2026-11-28-shift-toolbox-tooltip-1.0.5.md`.
+Prior phone review and live acceptance notes:
+`../Signboard/2026-11-28-shift-toolbox-code-review-followup.md`.
+
+1.0.5 distribution: `scripts/Package.ps1` now builds the release zip with
+`LICENSE` included; `out/ShiftToolbox-1.0.5.zip` ships
+`ShiftToolbox/{manifest.xml,ShiftToolbox.dll,LICENSE}` with DLL
+`41EFE5FF…A6682` (identical to the deployed build). The published `v1.0.0`
+asset is not rewritten.
+
+2026-11-28 live acceptance: the player reported that 1.0.4 behaves correctly in
+play (tooltip compatibility and phone greeting fast-forward) and saw no
+unexpected behaviour. The report is a player statement, not an enumerated case
+list, so the 1.0.4 deployment receipt still records `InGameValidated=false`.
+Independent review: `../Signboard/2026-11-28-shift-toolbox-tooltip-1.0.4-review-ds.md`.
+1.0.5 still needs a focused in-game check with Item Details enabled.
+
+## Historical development log
+
 2026-11-27 10:39 first GitHub publication: new repository `MeadalFlute/ShiftToolbox`,
 `main` = `71cc193`, tag `v1.0.0` with a pre-release (`ShiftToolbox-1.0.0.zip`, 96235
 bytes, `E7CFCCD0…`, API digest matches). Local install now runs `0821EB4E…`, identical
@@ -149,7 +216,7 @@ Rules 63, native contracts 54 hooks, standalone/joint Mono fixtures passed; no l
 UI acceptance this round. Handoff: research/2026-11-27-window-settings-handoff.md.
 
 Independent repository split from QuickSL 0.9.9 (5726538). Author: 米德.
-Mod ID: shift.toolbox. Version: 1.0.0. Runtime: game Mono / IMod / Harmony.
+Mod ID: shift.toolbox. Version: 1.0.5. Runtime: game Mono / IMod / Harmony.
 
 Do not reference QuickSL DLL or static layouts. This mod must run alone. Integration
 uses LoadedMod.Instance as IServiceProvider and a versioned dictionary of delegates.
@@ -160,7 +227,7 @@ Use ModHelper scoped data APIs; manifest Capabilities is empty. No direct file I
 Legacy preferences are imported once through a validated QuickSL protocol whitelist;
 never read or write the unrestricted root PSTools configuration from runtime code.
 No player save edits during development. Build against the configured game directory.
-Do not launch the game, deploy, commit or push unless coordinated by the main task.
+Do not launch the game, commit or push unless coordinated by the main task.
 
 The user requested separate Git management. Keep this repository self-contained.
 
@@ -176,8 +243,9 @@ The user requested separate Git management. Keep this repository self-contained.
 - One coordination task may change protocol/migration in both repositories.
   Routine feature work and review can use one conversation per repository.
   Each repo must build/test alone; integration tests take an explicit other DLL.
-- Never deploy while the game runs. No push, workshop upload, new permissions,
-  version bump or player configuration/save editing without user authorization.
+- Deploy the verified build to the local game after each round that changes the
+  mod. Never deploy while the game runs. No push, Workshop upload, new permissions,
+  or player configuration/save editing without user authorization.
 - First local commit is the split baseline, not evidence of live acceptance.
 
 ## Protocol v1
@@ -234,6 +302,13 @@ Use `scripts/Build.ps1`, `scripts/Test.ps1`, `scripts/Deploy.ps1` with `-GameDir
 `PROBABLY_STOLEN_FULL_DIR`. Optional `Test.ps1 -QuickSLDll <path>` validates both
 assemblies' delegates without a hard project dependency.
 
+- Package: `scripts/Package.ps1` builds `out/ShiftToolbox-<version>.zip` from the
+  built DLL, the tracked manifest and `LICENSE`, so every distributed package
+  carries the AGPL-3.0 text beside the binaries (this closes the `v1.0.0` asset
+  gap; the published `v1.0.0` zip itself is left as released). It reads
+  `ModVersion` from the manifest, refuses to run when an input is missing, and
+  prints the DLL and ZIP SHA-256. `-SkipBuild` packages an existing Release build.
+
 - Rules: 56 assertions link current production rule sources.
 - Contracts: 54 native hooks, native manifest parser, zero-capability scanner,
   isolated scoped XML/backup recovery, whitelist/delayed import and live bindings,
@@ -256,6 +331,9 @@ deployment, commit, push or version bump were made while preparing that review.
 The installed QuickSL has reverted to legacy DF901AB7..., not split 977E9E6D...;
 do not silently overwrite it or use it as the candidate integration artifact.
 
-Versioning (from 1.0.0): each local development round bumps the patch number; a Workshop
-push bumps the middle number and resets the patch to 0, and every Workshop push is mirrored
-as a GitHub release with the same version so players can roll back.
+Versioning: bump the patch number once per round that changes the mod (for
+example, 1.0.0 to 1.0.1). Keep `Plugin.Version`, the project version and
+`release/manifest.xml` in sync, then test and deploy the new build. Status and
+review rounds without mod changes do not bump it. A Workshop push bumps the
+middle number and resets the patch to 0, and is mirrored as a GitHub release
+with the same version so players can roll back.

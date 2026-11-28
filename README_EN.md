@@ -7,7 +7,7 @@ Utility mod for **Probably Stolen**, split out of QuickSL. Works on its own or a
 ## Features
 
 - Quick appraisal summaries, automatic appraisal quotes and optional auto-submit; double-click opens the existing magnifier.
-- Faster regular customer dialogue; choices, important events and special dialogue keep vanilla handling.
+- Faster regular customer dialogue. Calls skip routine greetings and show their choices or supported order menus on connection. Dialogue after a choice, important events, and special dialogue keep their original pacing.
 - Water quality, glowing-berry and brewing quality labels, reusing native localized terms with safe fallbacks.
 - Shift-held composition details: containers list names, actual amounts and shares, all non-zero components sorted by share; droppers and graduated cylinders included.
 - While moving items, pouring or using tools, hold the details key to inspect the hovered target; Shift + middle-click pins details.
@@ -38,7 +38,7 @@ It works standalone with every feature available. With the split QuickSL install
 ## Compatibility
 
 - **QuickSL**: the split build shares the panel through the public service protocol; an old 0.9.x full package that still bundles the utilities makes the toolbox suspend its own actions to avoid duplicates.
-- **AdvancedUI / Item Details**: tooltip rendering is yielded automatically without touching saved settings.
+- **AdvancedUI / Item Details**: AdvancedUI takes over tooltip rendering. With Item Details alone, the toolbox yields water quality and wine annotations and keeps auto naming, the “Hold Shift for details” hint and machine warnings. On normal hover, it omits duplicate power warnings for running hydroponics and keeps measured water shortages and overnight power forecasts. Saved settings stay intact.
 - **Vanilla Brewing Expansion**: the expansion keeps its own recipe containers, and its item-drop dissolving behaviour is protected.
 - **Proper Signboards**: signboard rewind compatibility belongs to QuickSL, not the toolbox.
 

@@ -4,12 +4,14 @@ internal static class TooltipCompatibilityTests
 {
     internal static void Run(Action<string, Action> test, Action<bool> check)
     {
-        test("tooltip compatibility yields regular annotations but preserves configured preferences", () =>
+        test("Item Details suppresses annotations only; AdvancedUI suppresses all tooltip changes", () =>
         {
             for (int flags = 0; flags < 8; flags++)
             {
                 bool configured = (flags & 1) != 0, advanced = (flags & 2) != 0, details = (flags & 4) != 0;
-                check(TooltipCompatibilityRules.Regular(configured, advanced, details) == (configured && !advanced && !details));
+                bool regular = TooltipCompatibilityRules.Regular(configured, advanced);
+                check(regular == (configured && !advanced));
+                check(TooltipCompatibilityRules.Annotations(regular, details) == (configured && !advanced && !details));
                 check(TooltipCompatibilityRules.Details(configured, advanced) == (configured && !advanced));
             }
         });

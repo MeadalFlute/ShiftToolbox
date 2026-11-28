@@ -6,6 +6,7 @@ $GameDir = (Resolve-Path -LiteralPath $GameDir).Path
 if (Get-Process | Where-Object { $_.Path -eq (Join-Path $GameDir 'Probably Stolen.exe') }) { throw 'Close the game before deployment.' }
 $source = Join-Path $root 'src\ShiftToolbox\bin\Release\Mono\ShiftToolbox.dll'
 $manifest = Join-Path $root 'release\manifest.xml'
+[xml]$packageManifest = Get-Content -LiteralPath $manifest -Raw
 & dotnet run --project (Join-Path $root 'tests\Contracts') -c Release -- $GameDir $source $manifest
 if ($LASTEXITCODE -ne 0) { throw 'Contract/permission scan failed; nothing deployed.' }
 $target = Join-Path $GameDir 'Mods\ShiftToolbox'
@@ -32,6 +33,6 @@ Copy-Item -LiteralPath $manifest -Destination (Join-Path $target 'manifest.xml')
 foreach ($entry in $before) { if ((Get-FileHash -LiteralPath $entry.Path).Hash -ne $entry.Hash) { throw "Player file changed: $($entry.Path)" } }
 $hash = (Get-FileHash -LiteralPath $source).Hash
 if ($hash -ne (Get-FileHash -LiteralPath (Join-Path $target 'ShiftToolbox.dll')).Hash) { throw 'Deployment hash mismatch.' }
-[pscustomobject]@{ ModId='shift.toolbox'; Version='0.0.1'; Source=$source; Target=$target; SHA256=$hash; PlayerFilesVerified=$before.Count; LegacySettingsCopied=$migratedSettings; SettingsPath=$scopedSettings; InGameValidated=$false } |
+[pscustomobject]@{ ModId=$packageManifest.Mod.ID; Version=$packageManifest.Mod.ModVersion; Source=$source; Target=$target; SHA256=$hash; PlayerFilesVerified=$before.Count; LegacySettingsCopied=$migratedSettings; SettingsPath=$scopedSettings; InGameValidated=$false } |
     ConvertTo-Json | Set-Content -LiteralPath (Join-Path $backup 'deployment.json') -Encoding utf8
 Write-Output "Deployed Shift Toolbox: $target; SHA256=$hash; receipt=$backup\deployment.json"

@@ -6,7 +6,7 @@ namespace ShiftToolbox
     public sealed class Plugin : IMod, IServiceProvider
     {
         public const string Guid = "shift.toolbox";
-        public const string Version = "1.0.0";
+        public const string Version = "1.0.5";
         internal static Plugin Instance;
         internal static ModManifest Manifest;
         internal static ModLogger LogSource;
@@ -16,7 +16,9 @@ namespace ShiftToolbox
         internal static ConfigEntry<bool> CfgVerboseLog;
         internal static ConfigEntry<bool> CfgTooltipChanges, CfgItemDetails;
         internal static bool TooltipChangesEnabled => TooltipCompatibilityRules.Regular(CfgTooltipChanges?.Value ?? true,
-            TooltipCompatibility.AdvancedUi, TooltipCompatibility.ItemDetails);
+            TooltipCompatibility.AdvancedUi);
+        internal static bool TooltipAnnotationsEnabled => TooltipCompatibilityRules.Annotations(TooltipChangesEnabled,
+            TooltipCompatibility.ItemDetails);
         internal static bool ItemDetailsEnabled => TooltipCompatibilityRules.Details(CfgItemDetails?.Value ?? true, TooltipCompatibility.AdvancedUi);
         internal static ConfigEntry<string> CfgUpdateSeen;
         // ---- auto appraisal ----
@@ -170,7 +172,7 @@ namespace ShiftToolbox
             CfgAlwaysOverwrite = Config.Bind("AutoAppraisal", "AlwaysOverwrite", false,
                 "Rewrite the quote on every panel refresh (otherwise only once per item).");
             CfgSkipCustomerDialogue = Config.Bind("Dialogue", "SkipCustomerDialogue", false,
-                "Advance ordinary customer dialogue through the original recorder path. Choices and special encounters are not skipped.");
+                "Advance ordinary customer dialogue and skip routine phone greetings to choices or supported order menus.");
             CfgDoubleClickInspection = Config.Bind("Inspection", "DoubleClickToInspect", true,
                 "Double-click an inspectable item to apply an owned magnifying glass. Other items keep their original double-click actions.");
             CfgQuickInspection = Config.Bind("Inspection", "ShowQuickInspection", true,

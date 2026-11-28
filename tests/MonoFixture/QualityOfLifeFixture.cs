@@ -19,27 +19,48 @@ public static partial class OfflineMonoFixture
         try
         {
             var scope = mod.GetType("ShiftToolbox.TooltipNameScope", true);
+            var compatibility = mod.GetType("ShiftToolbox.TooltipCompatibility", true);
+            var renderer = mod.GetType("ShiftToolbox.TooltipHooks", true).GetMethod("AddTooltipLines", All);
+            var tooltipBuilder = Data("RichTextBuilder");
+            var tooltipItem = Data("GameItemElement");
+            var layer = typeof(OfflineMonoFixture).GetMethod(nameof(ProbeTooltipLayer), All)
+                .MakeGenericMethod(tooltipBuilder.GetType(), game.GetType("GameItem", true));
             scope.GetMethod("Push", All).Invoke(null, null);
             try
             {
-                for (int mask = 0; mask < 4; mask++)
+                for (int mask = 0; mask < 16; mask++)
                 {
                     bool regular = (mask & 1) != 0, details = (mask & 2) != 0;
+                    bool itemDetailsMod = (mask & 4) != 0, advancedUi = (mask & 8) != 0;
+                    compatibility.GetProperty("ItemDetails", All).SetValue(null, itemDetailsMod);
+                    compatibility.GetProperty("AdvancedUi", All).SetValue(null, advancedUi);
                     Set("CfgTooltipChanges", regular);
                     Set("CfgItemDetails", details);
                     Set("CfgPipeComposition", true);
-                    if ((bool)plugin.GetProperty("TooltipChangesEnabled", All).GetValue(null) != regular
-                        || (bool)plugin.GetProperty("ItemDetailsEnabled", All).GetValue(null) != details
-                        || (bool)scope.GetProperty("Active", All).GetValue(null) != regular
+                    int annotations = 0, warnings = 0, hints = 0;
+                    renderer.Invoke(null, new[] { tooltipBuilder, tooltipItem,
+                        layer.Invoke(null, new object[] { (Action)(() => annotations++) }),
+                        layer.Invoke(null, new object[] { (Action)(() => warnings++) }),
+                        layer.Invoke(null, new object[] { (Action)(() => hints++) }) });
+                    if ((bool)plugin.GetProperty("TooltipChangesEnabled", All).GetValue(null) != (regular && !advancedUi)
+                        || annotations != (regular && !advancedUi && !itemDetailsMod ? 1 : 0)
+                        || warnings != (regular && !advancedUi ? 1 : 0)
+                        || hints != (regular && !advancedUi ? 1 : 0)
+                        || (bool)plugin.GetProperty("ItemDetailsEnabled", All).GetValue(null) != (details && !advancedUi)
+                        || (bool)scope.GetProperty("Active", All).GetValue(null) != (regular && !advancedUi)
                         || (bool)mod.GetType("ShiftToolbox.DetailedCompositionTooltip", true)
-                            .GetMethod("PipeDetailsEnabled", All).Invoke(null, new object[] { true }) != details)
+                            .GetMethod("PipeDetailsEnabled", All).Invoke(null, new object[] { true }) != (details && !advancedUi))
                         throw new Exception("Independent tooltip master switches failed: " + mask);
                 }
             }
-            finally { scope.GetMethod("Pop", All).Invoke(null, null); }
+            finally
+            {
+                compatibility.GetMethod("Reset", All).Invoke(null, null);
+                scope.GetMethod("Pop", All).Invoke(null, null);
+            }
             Set("CfgTooltipChanges", true);
             Set("CfgItemDetails", true);
-            Console.WriteLine("PASS independent regular/Shift tooltip master switch combinations");
+            Console.WriteLine("PASS regular/Shift tooltip masters and Item Details/AdvancedUI combinations");
             var component = mod.GetType("ShiftToolbox.InspectionText", true).GetMethod("Component", All);
             for (int mask = 0; mask < 8; mask++)
             {
@@ -116,6 +137,7 @@ public static partial class OfflineMonoFixture
             CheckRapidBoiling(mod, game);
             CheckSmartExtrusion(mod, game);
             CheckHydroponicForecast(mod, game);
+            CheckPhoneGreeting(mod, game, Setting);
             CheckItemDetailsInput(mod, game);
             CheckMagnifierBoundary(mod, game);
             CheckSmallContainerDetails(mod, game);
@@ -126,6 +148,157 @@ public static partial class OfflineMonoFixture
         {
             for (int i = 0; i < fields.Length; i++) plugin.GetField(fields[i], All).SetValue(null, old[i]);
         }
+    }
+
+    private static Action<TBuilder, TItem> ProbeTooltipLayer<TBuilder, TItem>(Action call) => (builder, item) => call();
+    private static Func<T> ProbeCurrent<T>(Func<object> current) => () => (T)current();
+
+    private static void CheckPhoneGreeting(Assembly mod, Assembly game, Func<bool, object> setting)
+    {
+        var dialogue = game.GetType("Dialogue", true);
+        var next = dialogue.GetField("nextDialogue", All);
+        var choices = dialogue.GetField("choices", All);
+        object Line(object following = null)
+        {
+            var line = Activator.CreateInstance(dialogue);
+            next.SetValue(line, following);
+            return line;
+        }
+        var menu = Line();
+        var disabled = Line();
+        dialogue.GetField("forceDisabled", All).SetValue(disabled, true);
+        var choiceList = (IList)choices.GetValue(menu);
+        choiceList.Add(Activator.CreateInstance(choiceList.GetType().GetGenericArguments()[0], null, disabled, null));
+
+        var skip = mod.GetType("ShiftToolbox.PhoneGreetingSkip", true);
+        var select = skip.GetMethod("SelectOpening", All);
+        var openingLine = skip.GetNestedType("Opening", All).GetField("Line", All);
+        object Prepare(object line, object client = null, int slots = 3)
+        {
+            object[] arguments = { line, client, slots };
+            var plan = select.Invoke(null, arguments);
+            if (!ReferenceEquals(arguments[0], openingLine.GetValue(plan) ?? line))
+                throw new Exception("Phone greeting selection failed to preserve the native argument boundary.");
+            return plan;
+        }
+        object OpeningMenu(object line, int slots = 3) => openingLine.GetValue(Prepare(line, slots: slots));
+        var second = Line(menu);
+        var first = Line(second);
+        var important = Line(menu);
+        dialogue.GetField("priority", All).SetValue(important, dialogue.GetField("IMPORTANT_PRIORITY", All).GetRawConstantValue());
+        Action script = () => throw new Exception("Unexpected dialogue action");
+        var scriptedStart = Line(menu);
+        var scriptedEnd = Line(menu);
+        dialogue.GetField("startAction", All).SetValue(scriptedStart, script);
+        dialogue.GetField("endAction", All).SetValue(scriptedEnd, script);
+        var choiceResponse = Line(menu);
+        dialogue.GetField("isDummyChoiceDialogue", All).SetValue(choiceResponse, true);
+        var cycle = Line();
+        next.SetValue(cycle, cycle);
+        next.SetValue(menu, scriptedEnd);
+        if (!ReferenceEquals(OpeningMenu(first), menu) || !ReferenceEquals(OpeningMenu(menu), menu)
+            || !ReferenceEquals(next.GetValue(first), second) || !ReferenceEquals(next.GetValue(menu), scriptedEnd)
+            || !ReferenceEquals(choices.GetValue(menu), choiceList) || choiceList.Count != 1
+            || OpeningMenu(Line(Line())) != null || OpeningMenu(Line(important)) != null
+            || OpeningMenu(Line(scriptedStart)) != null || OpeningMenu(Line(scriptedEnd)) != null
+            || OpeningMenu(choiceResponse) != null || OpeningMenu(cycle) != null || OpeningMenu(null) != null
+            || OpeningMenu(first, slots: 0) != null)
+            throw new Exception("Phone opening must reach the original first choice, including quick dial, without bypassing scripted lines.");
+
+        var prefix = skip.GetMethod("Prefix", All);
+        void CheckPrefixUnchanged(string message)
+        {
+            object[] arguments = { null, first, null };
+            prefix.Invoke(null, arguments);
+            if (!ReferenceEquals(arguments[1], first) || openingLine.GetValue(arguments[2]) != null)
+                throw new Exception(message);
+        }
+        CheckPrefixUnchanged("Phone-style dialogue outside an outgoing call was modified.");
+        var scope = mod.GetType("ShiftToolbox.OutgoingPhoneCallScope", true);
+        var enter = scope.GetMethod("Prefix", All);
+        var leave = scope.GetMethod("Finalizer", All);
+        var active = scope.GetProperty("Active", All);
+        var option = mod.GetType("ShiftToolbox.Plugin", true).GetField("CfgSkipCustomerDialogue", All);
+        var loadDepth = mod.GetType("ShiftToolbox.ToolboxLoadGuard", true).GetField("_depth", All);
+        var savedOption = option.GetValue(null);
+        var savedDepth = loadDepth.GetValue(null);
+        object[] outer = { null }, inner = { null };
+        enter.Invoke(null, outer);
+        try
+        {
+            enter.Invoke(null, inner);
+            leave.Invoke(null, inner);
+            if (!(bool)active.GetValue(null)) throw new Exception("Nested phone call lost its outer scope.");
+            option.SetValue(null, setting(false));
+            CheckPrefixUnchanged("Phone greeting was modified with the option off.");
+            option.SetValue(null, setting(true));
+            loadDepth.SetValue(null, 1);
+            CheckPrefixUnchanged("Phone greeting was modified while loading.");
+        }
+        finally
+        {
+            option.SetValue(null, savedOption);
+            loadDepth.SetValue(null, savedDepth);
+            leave.Invoke(null, outer);
+        }
+        if ((bool)active.GetValue(null)) throw new Exception("Outgoing call scope leaked after completion.");
+
+        var clientType = game.GetType("StorePhoneClient", true);
+        var idField = clientType.GetField("dialogFuncId", All);
+        var client = Activator.CreateInstance(clientType);
+        var orderWindow = skip.GetMethod("OpensOrderWindow", All);
+        bool OpensOrderWindow(object line) => (bool)orderWindow.Invoke(null, new[] { client, line });
+        var orderGreeting = Line();
+        dialogue.GetField("endAction", All).SetValue(orderGreeting, script);
+        foreach (var id in new[] { "cp.coffee.order", "Commissary" })
+        {
+            idField.SetValue(client, id);
+            if (!OpensOrderWindow(orderGreeting) || OpensOrderWindow(scriptedEnd) || OpensOrderWindow(menu) || OpensOrderWindow(Line()))
+                throw new Exception("Order window fast-forward escaped its supported one-line opening.");
+        }
+        idField.SetValue(client, "unknown");
+        if (OpensOrderWindow(orderGreeting)) throw new Exception("Unrelated one-line scripted call was fast-forwarded.");
+        var complete = skip.GetMethod("CompleteOpening", All);
+        var capture = typeof(OfflineMonoFixture).GetMethod(nameof(ProbeCurrent), All).MakeGenericMethod(dialogue);
+        var trace = new List<string>();
+        bool timerQueued = false;
+        object current = menu;
+        var currentLine = capture.Invoke(null, new object[] { (Func<object>)(() => current) });
+        void Complete(object opening, bool replaceWhileTyping = false, int slots = 3)
+        {
+            complete.Invoke(null, new[] { opening, currentLine, (Action)(() => trace.Add("hint")),
+                (Action)(() => { trace.Add("typing"); timerQueued = true; if (replaceWhileTyping) current = disabled; }),
+                (Action)(() => { if (!timerQueued) throw new Exception("Canceled the timer before it was queued."); timerQueued = false; trace.Add("cancel"); }),
+                (Action)(() => { if (timerQueued) throw new Exception("Opened a menu with a pending timer."); trace.Add("choices"); }),
+                (Action)(() => trace.Add("end")), (Func<int>)(() => slots) });
+        }
+        void CheckTrace(string expected)
+        {
+            var actual = string.Join(",", trace);
+            if (actual != expected) throw new Exception("Unexpected phone opening sequence: " + actual);
+            trace.Clear();
+            timerQueued = false;
+        }
+        var menuOpening = Prepare(first);
+        Complete(menuOpening);
+        CheckTrace("hint,typing,cancel,choices");
+        Complete(menuOpening, slots: 0);
+        CheckTrace("hint,typing");
+        Complete(menuOpening, replaceWhileTyping: true);
+        CheckTrace("hint,typing");
+        Complete(menuOpening);
+        CheckTrace("");
+        Complete(Prepare(orderGreeting, client));
+        CheckTrace("");
+
+        idField.SetValue(client, "cp.coffee.order");
+        current = orderGreeting;
+        dialogue.GetField("endAction", All).SetValue(orderGreeting, (Action)(() => trace.Add("order")));
+        Complete(Prepare(orderGreeting, client));
+        dialogue.GetMethod("ExecuteEndAction", All).Invoke(orderGreeting, null);
+        CheckTrace("hint,typing,end,order");
+        Console.WriteLine("PASS native phone opening: manual/quick dial choice, scoped Commissary/Coffee order windows, scripted and unrelated calls stay");
+        Console.WriteLine("PASS phone hooks gate on setting/load, menu cancels native delay before showing, and order callback executes once");
     }
 
     private static void CheckHydroponicForecast(Assembly mod, Assembly game)
@@ -151,7 +324,59 @@ public static partial class OfflineMonoFixture
         if (mod.GetType("ShiftToolbox.ToolboxRuntime", true).GetMethod("LateUpdate", All) == null)
             throw new Exception("Forced tooltips must render after native drag hints, without changing drag callbacks.");
         Console.WriteLine("PASS actual game Mono hydroponic forecast: 408 deterministic size splits match native, mineral denominator excludes contaminants; no RNG or item production invoked. Forced tooltip rendering/input requires Unity.");
+        CheckHydroponicTooltip(mod, game);
     }
+
+    private static void CheckHydroponicTooltip(Assembly mod, Assembly game)
+    {
+        var preview = mod.GetType("ShiftToolbox.FacilityPreview", true);
+        var remaining = preview.GetMethod("HydroponicRemaining", All);
+        var record = typeof(OfflineMonoFixture).GetMethod(nameof(RecordTooltipRun), All)
+            .MakeGenericMethod(remaining.GetParameters()[4].ParameterType.GetGenericArguments()[1]);
+        foreach (var (locale, label) in new[] { ("zh-Hans", "剩余水(矿)："), ("en", "Remaining water (minerals): ") })
+        {
+            var runs = new List<(string Text, string Color)>();
+            // 3% of water plus minerals; the contaminant still counts toward volume.
+            remaining.Invoke(null, new object[] { locale, new[] { 5820000, 180000, 333333 }, 0, 1, record.Invoke(null, new[] { runs }) });
+            if (runs.Count != 2 || runs[0] != (label, "LightBlue") || runs[1] != ("6.33L(3%)", "LightGreen"))
+                throw new Exception("Unexpected hydroponic remaining-volume line: " + locale);
+        }
+
+        object Data(string name) => System.Runtime.Serialization.FormatterServices.GetUninitializedObject(game.GetType(name, true));
+        object TaggedItem(string tagId)
+        {
+            var item = Data("GameItemElement");
+            var tags = Data("TagSystem");
+            var tag = Data("TagState");
+            tag.GetType().GetField("valueEnabled", All).SetValue(tag, true);
+            var dict = (IDictionary)Activator.CreateInstance(typeof(Dictionary<,>).MakeGenericType(typeof(string), tag.GetType()));
+            dict[tagId] = tag;
+            tags.GetType().GetField("<dict>k__BackingField", All).SetValue(tags, dict);
+            game.GetType("GameItem", true).GetProperty("modifiedState", All).SetValue(item, tags);
+            return item;
+        }
+        var machine = TaggedItem("HYDROPONIC_MACHINE_TAG");
+        var converter = TaggedItem("CURRENT_CONVERTER_TAG");
+        var compatibility = mod.GetType("ShiftToolbox.TooltipCompatibility", true).GetProperty("ItemDetails", All);
+        var yieldWarning = preview.GetMethod("YieldHydroponicPowerWarning", All);
+        object previous = compatibility.GetValue(null);
+        try
+        {
+            foreach (var (itemDetails, warningsOnly, working, powerSource, expectYield) in new[] {
+                (true, true, true, null, true), (false, true, true, null, false), (true, true, false, null, false),
+                (true, false, true, null, false), (true, true, true, converter, false) })
+            {
+                compatibility.SetValue(null, itemDetails);
+                if ((bool)yieldWarning.Invoke(null, new[] { machine, powerSource, (object)working, warningsOnly }) != expectYield)
+                    throw new Exception("Unexpected hydroponic power-warning behavior: " + (itemDetails, warningsOnly, working));
+            }
+        }
+        finally { compatibility.SetValue(null, previous); }
+        Console.WriteLine("PASS localized hydroponic tooltip runs and scoped power-warning suppression");
+    }
+
+    private static Action<string, T> RecordTooltipRun<T>(List<(string Text, string Color)> runs)
+        => (text, color) => runs.Add((text, color.ToString()));
 
     private static void CheckMiddlePinRejections(Assembly mod)
     {

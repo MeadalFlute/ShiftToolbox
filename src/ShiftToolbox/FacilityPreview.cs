@@ -115,9 +115,8 @@ namespace ShiftToolbox
         }
         private static int Index(string id) => Array.IndexOf(ChemistryData.Ids(), id);
 
-        private static bool Powered(GameItem machine)
+        private static bool Powered(GameItem machine, GameItem battery)
         {
-            var battery = Slot(machine, 0);
             if (battery == null) return false;
             int usage = ChemistryData.Int(machine, "machinery_drawn_power");
             if (battery.IsTag("CURRENT_CONVERTER_TAG"))
@@ -132,12 +131,22 @@ namespace ShiftToolbox
                 return ChemistryData.Int(battery, "HYPERTECH_BATTERY_OUTPUT_INT") >= usage;
             return battery.IsTag("power_source_item") && ChemistryData.Int(battery, "power_source_item_energy") >= usage;
         }
-        private static bool CheckPower(Preview b, GameItem machine)
+        private static bool CheckPower(Preview b, GameItem machine, bool hydroponicWorking = false)
         {
-            if (Powered(machine)) return true;
+            var battery = Slot(machine, 0);
+            if (Powered(machine, battery)) return true;
+            if (YieldHydroponicPowerWarning(machine, battery, hydroponicWorking, b.WarningsOnly)) return false;
             Warning(b, T("电力不足／夜间供电服务未开启", "Insufficient power / overnight service disabled"));
             return false;
         }
+
+        // Item Details (or its vanilla fallback) already shows power status for working hydroponics.
+        // A current converter's overnight forecast can differ from the live power status.
+        private static bool YieldHydroponicPowerWarning(GameItem machine, GameItem battery, bool growing, bool warningsOnly)
+            => warningsOnly && TooltipCompatibility.ItemDetails && growing
+                && machine.IsTag("HYDROPONIC_MACHINE_TAG") && battery?.IsTag("CURRENT_CONVERTER_TAG") != true
+                && !MachineHelper.CanPower(machine);
+
         private static int Modules(GameItem machine, string id)
         {
             int count = 0;
@@ -261,7 +270,7 @@ namespace ShiftToolbox
                     Amount(FacilityProjection.Total(initial)) + "/" + (use * 1L).ToString(CultureInfo.InvariantCulture) + "mL"));
                 return;
             }
-            if (!CheckPower(b, machine) || b.WarningsOnly) { GrowthScore(b, startingHealth); return; }
+            if (!CheckPower(b, machine, growing) || b.WarningsOnly) { GrowthScore(b, startingHealth); return; }
             string state = ChemistryData.String(machine, "MACHINE_STATE_TAG");
             if (state != "STATE_READY" && state != "STATE_WORKING")
             { GrowthScore(b, startingHealth); Output(b, T("当前未工作", "Not processing")); return; }
@@ -325,10 +334,8 @@ namespace ShiftToolbox
                 parts[water] -= moved;
             }
             GrowthScore(b, startingHealth, health);
-            b.Builder.AddLine(T("剩余", "Remaining ") + FacilityProjection.RemainingAmount(FacilityProjection.Total(parts))
-                + T("水培营养液（", " hydroponic nutrient solution (")
-                + FacilityProjection.MineralPercent(parts, water, mineral).ToString("0.##", CultureInfo.InvariantCulture)
-                + T("%）", "%)"), color: RenderHandler.ColorPalette.LightGreen);
+            HydroponicRemaining(InspectionLocale.Code, parts, water, mineral, (text, color) => b.Builder.Add(text, color));
+            b.Builder.NextLine();
             int next = Math.Min(required, current + progress);
             int machineTarget = growing ? ChemistryData.Int(machine, "MACHINE_PROGRESS_TARGET_TAG") : required;
             int machineProgress = growing ? ChemistryData.Int(machine, "MACHINE_PROGRESS_CURRENT_TAG") : 0;
@@ -338,6 +345,16 @@ namespace ShiftToolbox
                 return;
             }
             Harvest(b, machine, seed, health / 100);
+        }
+
+        private static void HydroponicRemaining(string locale, int[] parts, int water, int mineral,
+            Action<string, RenderHandler.ColorPalette> add)
+        {
+            string label = LocalePolicy.Text(locale, "剩余水(矿)：", "Remaining water (minerals): ");
+            string volume = FacilityProjection.RemainingAmount(FacilityProjection.Total(parts));
+            string percent = FacilityProjection.MineralPercent(parts, water, mineral).ToString("0.##", CultureInfo.InvariantCulture);
+            add(label, RenderHandler.ColorPalette.LightBlue);
+            add(volume + "(" + percent + "%)", RenderHandler.ColorPalette.LightGreen);
         }
 
         private static int Percentage(int[] parts, int i, int water)

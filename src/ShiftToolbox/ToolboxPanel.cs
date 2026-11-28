@@ -174,8 +174,8 @@ namespace ShiftToolbox
             ? InspectionLocale.Text("AdvancedUI已启用：工具箱让出常规提示、Shift详情与固定详情。原设置保留，停用对方后恢复。",
                 "AdvancedUI enabled: Toolbox yields regular, held and pinned tooltips. Preferences are retained and resume when it is disabled.")
             : details
-            ? InspectionLocale.Text("Item Details已启用：工具箱让出常规提示修改，Shift详情保持独立。原设置保留。",
-                "Item Details enabled: Toolbox yields regular tooltip changes. Shift details remain independent; preferences are retained.")
+            ? InspectionLocale.Text("Item Details 已启用：工具箱让出水质、酿酒标注和重复的水培断电警报。自动改名、按键查看详情的提示和其余机器警报仍受常规物品提示总开关控制。原设置保留。",
+                "Item Details enabled: Toolbox yields water quality and wine annotations and duplicate hydroponic power warnings. Auto naming, the hold-for-details hint and other machine warnings still depend on the regular tooltip master switch. Preferences are retained.")
             : InspectionLocale.Text("自动避让：AdvancedUI启用时让出提示控制；Item Details启用时让出常规标注。不会改写已保存设置。",
                 "Auto compatibility: yield tooltip control to AdvancedUI and regular annotations to Item Details without changing saved preferences.");
         }
@@ -253,7 +253,7 @@ namespace ShiftToolbox
             NewSetting("始终覆盖鉴定报价", "Always replace appraisal quote", Plugin.CfgAlwaysOverwrite, appraisal);
             NewSetting("双击物品快速鉴定", "Double-click to inspect", Plugin.CfgDoubleClickInspection);
             NewSetting("显示快速鉴定摘要", "Show quick inspection summary", Plugin.CfgQuickInspection);
-            NewSetting("跳过顾客对话", "Skip customer dialogue", Plugin.CfgSkipCustomerDialogue);
+            NewSetting("跳过顾客对话和电话寒暄", "Skip customer dialogue and phone greetings", Plugin.CfgSkipCustomerDialogue);
             Section("物品详情与标注", "Details & Annotations");
             var details = NewSetting("Shift详情（独立总开关）", "Shift details (independent master)", Plugin.CfgItemDetails);
             NewSetting("水龙头成分明细", "Tap composition details", Plugin.CfgPipeComposition, details);

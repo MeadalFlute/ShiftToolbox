@@ -1,5 +1,4 @@
 using System;
-using HarmonyLib;
 
 namespace ShiftToolbox
 {
@@ -40,16 +39,31 @@ namespace ShiftToolbox
 
 #if MONO
         private static void OnTooltip(RichTextBuilder builder, GameItem item)
+            => AddTooltipLines(builder, item, AddRegularAnnotations, AddMachineWarnings, DetailedCompositionTooltip.AddDetailsHint);
+
+        internal static void AddTooltipLines(RichTextBuilder builder, GameItem item,
+            Action<RichTextBuilder, GameItem> annotations, Action<RichTextBuilder, GameItem> machineWarnings,
+            Action<RichTextBuilder, GameItem> detailsHint)
         {
             if (!ToolboxIntegration.Active || !Plugin.TooltipChangesEnabled || builder == null || item == null) return;
+            if (Plugin.TooltipAnnotationsEnabled) annotations(builder, item);
+            try { machineWarnings(builder, item); }
+            catch (Exception e) { Warn("facility-warning", e); }
+            try { detailsHint(builder, item); }
+            catch (Exception e) { Warn("details-hint", e); }
+        }
+
+        private static void AddRegularAnnotations(RichTextBuilder builder, GameItem item)
+        {
             try { WaterQualityPatch.AddTooltip(builder, item); }
             catch (Exception e) { Warn("water", e); }
             try { WineAppraisal.AddTooltip(builder, item); }
             catch (Exception e) { Warn("wine", e); }
-            try { if (!ItemDetailsInput.Held) FacilityPreview.AddTooltip(builder, item, true); }
-            catch (Exception e) { Warn("facility-warning", e); }
-            try { DetailedCompositionTooltip.AddDetailsHint(builder, item); }
-            catch (Exception e) { Warn("details-hint", e); }
+        }
+
+        private static void AddMachineWarnings(RichTextBuilder builder, GameItem item)
+        {
+            if (!ItemDetailsInput.Held) FacilityPreview.AddTooltip(builder, item, warningsOnly: true);
         }
 #endif
 

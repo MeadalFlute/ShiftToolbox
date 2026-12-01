@@ -36,15 +36,17 @@ internal static class CompositionDetailsTests
                 check(rows.Skip(1).All(row => row.Amount == 0 && !row.Main));
             }
         });
-        test("reagent star is strict below 0.10 percent and includes absent heavy metals", () =>
+        test("reagent star counts only heavy metal and chemical contamination capped at 0.7 percent", () =>
         {
-            var ids = new[] { "acid", "heavy_metal" };
-            check(CompositionDetails.Star("acid", ids, new[] { 999001, 999 }));
-            check(!CompositionDetails.Star("acid", ids, new[] { 999000, 1000 }));
-            check(!CompositionDetails.Star("acid", ids, new[] { 998999, 1001 }));
+            var ids = new[] { "acid", "heavy_metal", "chemical_contaminant", "water", "alcohol" };
+            check(CompositionDetails.Star("acid", ids, new[] { 79000, 300, 2700, 11000, 7000 }));
+            check(!CompositionDetails.Star("acid", ids, new[] { 78999, 301, 2700, 11000, 7000 }));
+            check(CompositionDetails.Star("acid", ids, new[] { 81000, 1000, 0, 11000, 7000 }));
+            check(!CompositionDetails.Star("acid", ids, new[] { 80999, 1001, 0, 11000, 7000 }));
+            check(!CompositionDetails.Star("acid", ids, new[] { 81000, 500, 500, 11000, 6999 }));
             check(CompositionDetails.Star("acid", new[] { "acid" }, new[] { int.MaxValue }));
-            check(!CompositionDetails.Star("acid", ids, new[] { 0, 0 }));
-            check(!CompositionDetails.Star("caffeine", ids, new[] { 999999, 1 }));
+            check(!CompositionDetails.Star("acid", ids, new int[ids.Length]));
+            check(!CompositionDetails.Star("caffeine", ids, new[] { 999999, 1, 0, 0, 0 }));
             check(!CompositionDetails.IsReagent("stabilizing_agent"));
         });
         test("full reagent composition includes removable substances and all positive traces", () =>

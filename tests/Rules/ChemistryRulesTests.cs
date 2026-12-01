@@ -25,14 +25,27 @@ internal static class ChemistryRulesTests
             var names = new[] { "water", "mineral", "microbe", "heavy_metal", "alcohol" };
             check(FacilityProjection.IsNutrientSolution(names, new[] { 9850, 150, 0, 0, 0 }), "inclusive 1.5 percent");
             check(!FacilityProjection.IsNutrientSolution(names, new[] { 9851, 149, 0, 0, 0 }), "below nutrient threshold");
-            check(FacilityProjection.IsNutrientSolution(names, new[] { 9700, 200, 50, 50, 0 }), "inclusive one percent combined");
-            check(!FacilityProjection.IsNutrientSolution(names, new[] { 9699, 200, 51, 50, 0 }), "sum not each contaminant");
+            check(FacilityProjection.IsNutrientSolution(names, new[] { 10000, 200, 50, 50, 0 }), "inclusive one percent of water");
+            check(!FacilityProjection.IsNutrientSolution(names, new[] { 10000, 200, 51, 50, 0 }), "sum not each contaminant");
             check(!FacilityProjection.IsNutrientSolution(names, new[] { 400, 500, 0, 0, 0 }), "water must dominate");
             check(Math.Abs(FacilityProjection.MineralPercent(new[] { 9700, 300, 1000 }, 0, 1) - 3) < .000001, "exclude other liquids from mineral denominator");
             check(!FacilityProjection.IsNutrientSolution(null, null), "null");
             check(!FacilityProjection.IsNutrientSolution(names, new[] { 1 }), "mismatched");
             check(FacilityProjection.MineralPercent(new[] { 0, 0 }, 0, 1) == 0, "empty");
             check(FacilityProjection.IsNutrientSolution(names, new[] { int.MaxValue, 100000000, 0, 0, 0 }), "long denominator");
+        });
+        test("hydroponic nutrient labeling follows actual growth penalties", () =>
+        {
+            foreach (var neutral in new[] { "sugar", "starch", "physical_contaminant" })
+                check(FacilityProjection.IsNutrientSolution(new[] { "water", "mineral", neutral },
+                    new[] { 9000, 200, 800 }), neutral + " does not penalize growth");
+            foreach (var contaminant in new[] { "heavy_metal", "chemical_contaminant", "microbe", "organic_waste", "acid", "base" })
+                check(!FacilityProjection.IsNutrientSolution(new[] { "water", "mineral", contaminant },
+                    new[] { 9000, 200, 800 }), contaminant + " penalizes growth");
+            var ids = new[] { "water", "mineral", "microbe", "organic_waste", "sugar" };
+            check(FacilityProjection.IsNutrientSolution(ids, new[] { 10000, 500, 40, 60, 200 }), "exact combined boundary");
+            check(!FacilityProjection.IsNutrientSolution(ids, new[] { 10000, 500, 40, 61, 200 }),
+                "minerals and neutral additives cannot hide excess organic contaminants");
         });
         test("harvest quality split conserves count at all native health boundaries", () =>
         {
@@ -79,7 +92,7 @@ internal static class ChemistryRulesTests
             check(AnnotationLabels.FacilityItem("coffee_bean").Key == "item_coffee_bean_name", "native coffee seed");
             check(AnnotationLabels.FacilityItem("hydroreed_seed").Key == "item_hydroreed_seed_name", "native reed seed");
         });
-        test("rapid reaction preserves native rounding and completes integer-sized proportional recipes", () =>
+        test("rapid reaction preserves mass and resumes slow proportional recipes on the next frame", () =>
         {
             foreach (double rate in new[] { .05, .1, .2 })
             {
@@ -92,8 +105,12 @@ internal static class ChemistryRulesTests
                     amount -= reacted; output += reacted;
                     return 1;
                 }
-                check(ReactionCompletion.Finish(Step, () => new[] { amount }, out int steps), "bounded completion");
-                check(amount == 0 && output == int.MaxValue && steps < ReactionCompletion.MaxSteps, "mass and convergence");
+                bool complete = ReactionCompletion.Finish(Step, () => new[] { amount }, out int steps);
+                if (rate == .05)
+                    check(!complete && steps == 325 && amount > 0, "slow recipe carries work to next frame");
+                if (!complete)
+                    check(ReactionCompletion.Finish(Step, () => new[] { amount }, out steps), "next frame completes");
+                check(amount == 0 && output == int.MaxValue && steps < 325, "mass and convergence");
             }
         });
         test("rapid reaction stops if a third-party handler reports success without changes", () =>
@@ -119,7 +136,7 @@ internal static class ChemistryRulesTests
         {
             int calls = 0;
             check(!ReactionCompletion.Finish(() => { calls++; return 1; }, () => new[] { calls }, out _), "bounded");
-            check(calls == ReactionCompletion.MaxSteps, "budget");
+            check(calls == 325, "budget");
         });
         test("rapid reaction does not hide a native failure", () =>
         {
@@ -149,23 +166,103 @@ internal static class ChemistryRulesTests
             check(ChemistryRules.BlendVolume(new[] { 1, 1, 3 }, 50) == 4, "per-part rounding");
             check(ChemistryRules.BlendVolume(new[] { 100 }, 100) == 0, "full loss");
         });
-        test("cold coffee batching excludes all reactive or heated mixtures", () =>
+        test("direct blend matches native amounts and temperature for coffee and registered mod liquids", () =>
         {
-            var names = new[] { "water", "coffee_mush", "plant_matter", "caffeine", "alcohol", "microbe" };
-            var contents = new[] { 100, 20, 30, 1, 0, 0 };
-            var input = new[] { 0, 10, 5, 0, 0, 0 };
-            check(ChemistryRules.CanCombineColdCoffee(names, contents, input, 26, false), "ambient inert mixture");
-            check(!ChemistryRules.CanCombineColdCoffee(names, contents, input, 80, false), "hot extraction");
-            check(!ChemistryRules.CanCombineColdCoffee(names, contents, input, 26, true), "heating");
-            check(!ChemistryRules.CanCombineColdCoffee(names, contents, input, double.NaN, false), "invalid temperature");
-            contents[4] = 1;
-            check(!ChemistryRules.CanCombineColdCoffee(names, contents, input, 26, false), "trace alcohol");
-            contents[4] = 0;
-            input[5] = 1;
-            check(!ChemistryRules.CanCombineColdCoffee(names, contents, input, 26, false), "trace impurity");
-            input[5] = 0;
-            input[1] = 0;
-            check(!ChemistryRules.CanCombineColdCoffee(names, contents, input, 26, false), "not coffee");
+            // Native 50 g bean: water, fat, coffee mush, caffeine, debris, protein.
+            var bean = new[] { 2000, 5000, 16150, 2750, 5000, 5000, 0 };
+            var modded = new[] { 1, 0, 0, 0, 0, 0, 37 };
+            var contents = new[] { 6000, 15000, 48450, 8250, 15000, 15000, 0 };
+            foreach (var input in new[] { bean, modded })
+                for (int loss = 0; loss < 100; loss++)
+                {
+                    double actual = 19.125, expected = actual;
+                    var native = (int[])contents.Clone();
+                    var amounts = input.Select(n => (int)Math.Round(n * (1d - loss / 100d),
+                        MidpointRounding.AwayFromZero)).ToArray();
+                    if (amounts.Sum() == 0) continue;
+                    for (int round = 0; round < 10; round++)
+                        for (int i = 0; i < native.Length; i++)
+                        {
+                            int n = amounts[i] / 10 + (round < amounts[i] % 10 ? 1 : 0);
+                            if (n == 0) continue;
+                            int current = native.Sum();
+                            expected = (current * expected + n * 26d) / (current + n);
+                            native[i] += n;
+                        }
+                    var result = ChemistryRules.BlendParts(contents, input, loss, native.Sum(), 0, 9850, ref actual);
+                    check(result != null && result.SequenceEqual(native) && actual == expected, "matches native");
+                }
+            double temp = 24;
+            check(ChemistryRules.BlendParts(new int[2], new[] { 10, 10 }, 0, 20, 0, 5000, ref temp) == null
+                && temp == 24, "intermediate purity changes state; native fallback");
+            check(ChemistryRules.BlendParts(new int[2], new[] { 10, 10 }, 0, 19, 0, 9850, ref temp) == null
+                && temp == 24, "over capacity; no mutation");
+        });
+        test("Pen blend milestones preserve the final label, purity cache and native mismatch effects", () =>
+        {
+            static (int presumed, int actual, int real, int label, int? cache, bool exposed, bool strip, int modifier)
+                Replay(IEnumerable<int> purities, int presumed, int? startingCache)
+            {
+                int actual = presumed, real = presumed, label = presumed, modifier = 19;
+                int? cache = startingCache;
+                bool exposed = true, strip = true;
+                foreach (int purity in purities)
+                {
+                    int? previous = cache;
+                    actual = purity;
+                    if (purity != presumed)
+                    {
+                        real = purity;
+                        exposed = strip = false;
+                        modifier = 0;
+                    }
+                    cache = purity;
+                    if (previous.HasValue && previous.Value != purity)
+                        label = real = presumed = purity;
+                }
+                return (presumed, actual, real, label, cache, exposed, strip, modifier);
+            }
+
+            var bean = new[] { 2000, 5000, 16150, 2750, 5000, 5000 };
+            var cases = new[] { (new int[6], bean, 52, 0), (bean.Select(x => x * 44).ToArray(), bean, 16, 30),
+                (new[] { 10, 10 }, new[] { 10, 10 }, 2, 0), (new[] { 0, 20 }, new[] { 0, 1 }, 5, 0),
+                (new[] { 0, 0 }, new[] { 1, 1 }, 3, 0), (new[] { 100000, 100000 }, new[] { 1, 4 }, 4, 0) };
+            foreach (var (contents, input, count, loss) in cases)
+            {
+                var parts = (int[])contents.Clone();
+                var purities = new List<int>();
+                double temperature = 17.5;
+                var amounts = input.Select(n => (int)Math.Round(n * (1d - loss / 100d), MidpointRounding.AwayFromZero)).ToArray();
+                for (int item = 0; item < count; item++)
+                for (int round = 0; round < 10; round++)
+                    for (int i = 0; i < input.Length; i++)
+                    {
+                        int amount = amounts[i] / 10 + (round < amounts[i] % 10 ? 1 : 0);
+                        if (amount == 0) continue;
+                        int previous = parts.Sum();
+                        parts[i] += amount;
+                        temperature = (previous * temperature + amount * 26d) / parts.Sum();
+                        purities.Add((int)(parts[0] * 10000L / parts.Sum()));
+                    }
+                foreach (int presumed in new[] { 0, 9850, purities[0], purities.Last() })
+                {
+                    var batch = new ChemistryRules.PenBlendBatch(0);
+                    var state = new ChemistryRules.BlendFrame(contents, 17.5);
+                    for (int item = 0; item < count; item++)
+                    {
+                        batch.Add(ChemistryRules.BlendFrames(state.Parts, input, loss, parts.Sum(), 0, presumed, state.Temperature, true));
+                        state = batch.Final;
+                    }
+                    var frames = batch.Finish();
+                    check(frames.Count > 0 && frames.Count <= 4, "at most four feature refreshes across the batch");
+                    if (purities.All(p => p == purities[0])) check(frames.Count == 1, "constant purity needs only the final refresh");
+                    check(frames.Last().Parts.SequenceEqual(parts) && frames.Last().Temperature == temperature,
+                        "exact composition and temperature");
+                    var replay = frames.Select(f => (int)(f.Parts[0] * 10000L / f.Parts.Sum()));
+                    foreach (int? cache in new int?[] { null, presumed, purities[0], purities.Last() })
+                        check(Replay(replay, presumed, cache) == Replay(purities, presumed, cache), "same terminal label state");
+                }
+            }
         });
         test("combined coffee additions preserve ten-round native component totals", () =>
         {

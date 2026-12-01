@@ -27,6 +27,11 @@ internal static class WindowSnapTests
             check(!WindowGestureRules.TitleHit(-1, -5, 200, 20));
             check(!WindowGestureRules.TitleHit(10, 1, 200, 20));
             check(!WindowGestureRules.TitleHit(1, -5, 18, 20));
+            check(WindowGestureRules.TabletPinWithinDragThreshold(0, 0));
+            check(!WindowGestureRules.TabletPinWithinDragThreshold(0.25f, 0));
+            check(WindowGestureRules.TabletPinWithinDragThreshold(24, 5));
+            check(!WindowGestureRules.TabletPinWithinDragThreshold(25, 5));
+
         });
         test("snapping defaults require no modifier, optional Shift and master switch stay independent", () =>
         {
@@ -134,6 +139,18 @@ internal static class WindowSnapTests
         {
             var moving = new PanelBounds(201, 400, 100, 100);
             check(WindowSnap.Align(moving, new[] { new PanelBounds(100, 100, 100, 100) }, 800, 600) == moving);
+        });
+        test("window snapping uses all four projected screen edges and excludes the inner canvas edge", () =>
+        {
+            var screen = new PanelBounds(-60, -30, 920, 660);
+            var none = Array.Empty<PanelBounds>();
+            PanelBounds Align(float x, float y) =>
+                WindowSnap.Align(new PanelBounds(x, y, 100, 100), none, 800, 600, screen: screen);
+            check(Align(-55, -28) == new PanelBounds(-60, -30, 100, 100));
+            check(Align(755, 537) == new PanelBounds(760, 530, 100, 100));
+            check(Align(4, 4) == new PanelBounds(4, 4, 100, 100));
+            check(WindowSnap.Align(new PanelBounds(-55, 120, 100, 100),
+                new[] { new PanelBounds(-58, 220, 100, 100) }, 800, 600, screen: screen).X == -58);
         });
         test("window snapping never introduces out-of-bounds edges", () =>
         {

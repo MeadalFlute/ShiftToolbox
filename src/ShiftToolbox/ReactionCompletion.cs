@@ -4,7 +4,7 @@ namespace ShiftToolbox
 {
     internal static class ReactionCompletion
     {
-        internal const int MaxSteps = 512;
+        internal const int MaxSteps = 325;
 
         // Reuse the native recipe and rounding, but never run the thermal dispatcher.
         internal static bool Finish(Func<int> react, Func<int[]> read, out int steps, Action refresh = null)

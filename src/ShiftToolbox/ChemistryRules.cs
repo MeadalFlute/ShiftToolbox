@@ -54,19 +54,104 @@ namespace ShiftToolbox
             return total > 0 && (long)parts[largest] * 100 >= total * ExtrusionPercent ? ids[largest] : null;
         }
 
-        // At ambient temperature these parts have no reaction with one another.
-        internal static bool CanCombineColdCoffee(string[] ids, int[] contents, int[] input, double temperature, bool heating)
+        // Match the native ten rounds in memory. AddLiquid itself only mixes temperature
+        // and updates presentation; it does not run the chemical reaction engine.
+        internal readonly record struct BlendFrame(int[] Parts, double Temperature);
+
+        // An ingredient's frames already contain its first three distinct-in-sequence
+        // purities and its final state. That is enough to select the same milestones
+        // across a whole batch, without retaining or replaying all ingredient frames.
+        internal sealed class PenBlendBatch
         {
-            if (heating || temperature != 26 || ids.Length != contents.Length || ids.Length != input.Length) return false;
-            bool coffee = false;
-            for (int i = 0; i < ids.Length; i++)
+            private readonly List<BlendFrame> _milestones = new(4);
+            private readonly int _water;
+            private int _lastPurity = -1;
+            internal BlendFrame Final { get; private set; }
+
+            internal PenBlendBatch(int water) => _water = water;
+
+            internal void Add(List<BlendFrame> frames)
             {
-                if (ids[i] == "coffee_mush" && input[i] > 0) coffee = true;
-                if (contents[i] <= 0 && input[i] <= 0) continue;
-                if (ids[i] != "water" && ids[i] != "coffee_mush" && ids[i] != "plant_matter" && ids[i] != "caffeine")
-                    return false;
+                Final = frames[frames.Count - 1];
+                foreach (var frame in frames)
+                {
+                    if (_milestones.Count == 3) break;
+                    long total = 0;
+                    foreach (int amount in frame.Parts) total += amount;
+                    int purity = (int)(frame.Parts[_water] * 10000L / total);
+                    if (purity != _lastPurity) _milestones.Add(frame);
+                    _lastPurity = purity;
+                }
             }
-            return coffee;
+
+            internal List<BlendFrame> Finish()
+            {
+                if (_milestones.Count == 1) _milestones[0] = Final;
+                else if (!ReferenceEquals(_milestones[_milestones.Count - 1].Parts, Final.Parts))
+                    _milestones.Add(Final);
+                return _milestones;
+            }
+        }
+
+        internal static int[] BlendParts(int[] contents, int[] input, int loss, int capacity, int water,
+            int presumedPurity, ref double temperature)
+        {
+            var frames = BlendFrames(contents, input, loss, capacity, water, presumedPurity, temperature, false);
+            if (frames == null) return null;
+            temperature = frames[0].Temperature;
+            return frames[0].Parts;
+        }
+
+        internal static List<BlendFrame> BlendFrames(int[] contents, int[] input, int loss, int capacity, int water,
+            int presumedPurity, double temperature, bool syncPen)
+        {
+            if (input.Length != contents.Length || water < 0 || water >= contents.Length
+                || double.IsNaN(temperature) || double.IsInfinity(temperature)) return null;
+            double multiplier = 1.0 - Math.Max(0, Math.Min(100, loss)) / 100.0;
+            var amounts = new int[input.Length];
+            var active = new int[input.Length];
+            int count = 0;
+            long current = 0, added = 0;
+            for (int i = 0; i < input.Length; i++)
+            {
+                if (input[i] < 0 || contents[i] < 0) return null;
+                current += contents[i];
+                amounts[i] = (int)Math.Round(input[i] * multiplier, MidpointRounding.AwayFromZero);
+                added += amounts[i];
+                if (amounts[i] > 0) active[count++] = i;
+            }
+            if (added == 0 || current + added > capacity) return null;
+            var result = (int[])contents.Clone();
+            var frames = new List<BlendFrame>(syncPen ? 4 : 1);
+            int step = 0, lastSaved = 0, lastPurity = -1;
+            bool mismatch = false;
+            for (int round = 0; round < 10; round++)
+                for (int n = 0; n < count; n++)
+                {
+                    int i = active[n], amount = amounts[i] / 10 + (round < amounts[i] % 10 ? 1 : 0);
+                    if (amount == 0) continue;
+                    temperature = (current * temperature + amount * 26d) / (current + amount);
+                    current += amount;
+                    result[i] += amount;
+                    int purity = (int)(result[water] * 10000L / current);
+                    mismatch |= purity != presumedPurity;
+                    step++;
+                    // The first callback establishes Pen's cache. The first change syncs
+                    // the label, and the second guarantees the native mismatch side effects.
+                    // After that, only the final purity can affect the resulting label/cache.
+                    if (syncPen && frames.Count < 3 && purity != lastPurity)
+                    {
+                        frames.Add(new BlendFrame((int[])result.Clone(), temperature));
+                        lastSaved = step;
+                    }
+                    lastPurity = purity;
+                }
+            // An intermediate purity mismatch can clear the strip test and alter feature
+            // state, even if the final amount matches. Keep the real callbacks in that case.
+            if ((!syncPen && mismatch && lastPurity == presumedPurity)
+                || double.IsNaN(temperature) || double.IsInfinity(temperature)) return null;
+            if (lastSaved != step) frames.Add(new BlendFrame(result, temperature));
+            return frames;
         }
 
         // Prepare every resulting amount before changing any game tags.

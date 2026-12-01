@@ -4,7 +4,7 @@ using HarmonyLib;
 namespace ShiftToolbox
 {
     /// <summary>
-    /// 只在“物品悬浮说明 / 拖拽使用提示”构建期间，把液体容器的显示名换成主要成分名。
+    /// 只在“物品悬浮说明 / 拖拽和装备使用提示”构建期间，把液体容器的显示名换成主要成分名。
     /// 背包、交易列表、任务文本等其它界面保持原名。
     /// 用嵌套深度而不是布尔值，避免两个入口同时处于作用域时相互覆盖。
     /// </summary>
@@ -58,6 +58,20 @@ namespace ShiftToolbox
         private static void Finalizer(bool __state) { if (__state) TooltipNameScope.Pop(); }
     }
 
+    [HarmonyPatch(typeof(ItemSelectHandler), "OnEventUpdate")]
+    internal static class TooltipNameScopeEquippedPatch
+    {
+        [HarmonyPrefix]
+        private static void Prefix(ItemSelectHandler __instance, out bool __state)
+        {
+            __state = __instance.IsEquipped;
+            if (__state) TooltipNameScope.Push();
+        }
+
+        [HarmonyFinalizer]
+        private static void Finalizer(bool __state) { if (__state) TooltipNameScope.Pop(); }
+    }
+
     [HarmonyPatch(typeof(GameItem), nameof(GameItem.GetDisplayName))]
     internal static class TooltipComponentNamePatch
     {
@@ -100,8 +114,7 @@ namespace ShiftToolbox
                 }
                 // 水最高时保留原物品名；其它成分最高时用成分名替换。
                 if (!analysis.WaterTop && !string.IsNullOrEmpty(analysis.TopName))
-                    __result = (CompositionDetails.IsReagent(analysis.TopIdentifier)
-                        && CompositionDetails.Star(analysis.TopIdentifier, ChemistryData.Ids(), ChemistryData.Parts(__instance))
+                    __result = (CompositionDetails.Star(analysis.TopIdentifier, ids, parts)
                         ? "*" : "") + analysis.TopName;
             }
             catch { }

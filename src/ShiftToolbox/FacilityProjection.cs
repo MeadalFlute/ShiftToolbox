@@ -8,7 +8,7 @@ namespace ShiftToolbox
     internal static class FacilityProjection
     {
         internal const double NutrientMinimumPercent = 1.5;
-        internal const double NutrientContaminantMaximumPercent = 1;
+        internal const int NutrientContaminantMaximumPercent = 1;
         internal static string RemainingAmount(long microlitres)
             => microlitres < 1000 ? microlitres.ToString("0.00", CultureInfo.InvariantCulture) + "uL"
                 : microlitres < 1000000 ? (microlitres / 1000d).ToString("0.00", CultureInfo.InvariantCulture) + "mL"
@@ -20,6 +20,7 @@ namespace ShiftToolbox
             return projected.HasValue ? value + (arrowSupported ? " \u2192 " : " --> ")
                 + (projected.Value / 100d).ToString("0.##", CultureInfo.InvariantCulture) : value;
         }
+        // HydroponicHelper.HandleContaminant: sugar, starch and physical debris do not subtract growth score.
         internal static readonly string[] PlantContaminants =
             { "heavy_metal", "chemical_contaminant", "microbe", "organic_waste", "acid", "base" };
 
@@ -35,14 +36,16 @@ namespace ShiftToolbox
             if (ids == null || parts == null || ids.Length != parts.Length) return false;
             int water = Array.IndexOf(ids, "water"), mineral = Array.IndexOf(ids, "mineral");
             if (water < 0 || parts[water] <= 0 || mineral < 0) return false;
-            long contaminants = 0, total = Total(parts);
+            long contaminants = 0;
             for (int i = 0; i < parts.Length; i++)
             {
                 if (i != water && parts[i] >= parts[water]) return false;
                 if (Array.IndexOf(PlantContaminants, ids[i]) >= 0) contaminants += Math.Max(0, parts[i]);
             }
             return MineralPercent(parts, water, mineral) >= NutrientMinimumPercent
-                && contaminants * 100d <= total * NutrientContaminantMaximumPercent;
+                // Like the native growth penalty, compare the contaminants with water.
+                // Minerals or other liquids must not dilute the naming gate.
+                && contaminants * 100L <= (long)parts[water] * NutrientContaminantMaximumPercent;
         }
 
         // Native SplitByHealth without its random count reduction. Call with both count bounds.

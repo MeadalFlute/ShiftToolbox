@@ -56,13 +56,14 @@ namespace ShiftToolbox
         internal static bool Star(string main, string[] ids, int[] parts)
         {
             if (!IsReagent(main) || ids == null || parts == null || ids.Length != parts.Length) return false;
-            long total = 0, metal = 0;
+            long total = 0, metal = 0, chemical = 0;
             for (int i = 0; i < parts.Length; i++)
             {
                 total += Math.Max(0, parts[i]);
                 if (ids[i] == "heavy_metal") metal += Math.Max(0, parts[i]);
+                if (ids[i] == "chemical_contaminant") chemical += Math.Max(0, parts[i]);
             }
-            return total > 0 && metal * 1000L < total;
+            return total > 0 && metal * 1000L + Math.Min(chemical * 1000L, total * 7L) <= total * 10L;
         }
 
         internal static string Percent(double value)

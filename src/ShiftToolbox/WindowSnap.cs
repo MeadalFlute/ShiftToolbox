@@ -8,6 +8,8 @@ namespace ShiftToolbox
         internal static bool SnapEnabled(bool enabled, bool requiresShift, bool shift) => enabled && (!requiresShift || shift);
         internal static bool TitleHit(float x, float y, float width, float titleHeight, float rightControls = 22) =>
             x >= 0 && x < width - rightControls && y <= 0 && y >= -titleHeight;
+        internal static bool TabletPinWithinDragThreshold(float squaredDistance, int threshold) =>
+            threshold <= 0 ? squaredDistance == 0 : squaredDistance < (float)threshold * threshold;
         internal static float PinButtonOffset(float width, float scale, float gap = 2) =>
             -Math.Abs(width * scale) - gap;
         internal static string PinLabel(string locale) => LocalePolicy.Text(locale, "[置顶]", "[PIN]");
@@ -38,9 +40,10 @@ namespace ShiftToolbox
     internal static class WindowSnap
     {
         internal static PanelBounds Align(PanelBounds moving, IEnumerable<PanelBounds> others,
-            float parentWidth, float parentHeight, float distance = 10)
+            float parentWidth, float parentHeight, float distance = 10, PanelBounds? screen = null)
         {
             float dx = 0, dy = 0, bestX = distance + 1, bestY = distance + 1;
+            var viewport = screen ?? new PanelBounds(0, 0, parentWidth, parentHeight);
             foreach (var other in others)
             {
                 bool nearY = moving.Y <= other.Y + other.Height + distance
@@ -71,18 +74,30 @@ namespace ShiftToolbox
                     TryX(other.X + other.Width - moving.Width);
                 }
             }
+            if (moving.Y < viewport.Y + viewport.Height && moving.Y + moving.Height > viewport.Y)
+            {
+                TryX(viewport.X);
+                TryX(viewport.X + viewport.Width - moving.Width);
+            }
+            if (moving.X < viewport.X + viewport.Width && moving.X + moving.Width > viewport.X)
+            {
+                TryY(viewport.Y);
+                TryY(viewport.Y + viewport.Height - moving.Height);
+            }
             return new PanelBounds(moving.X + dx, moving.Y + dy, moving.Width, moving.Height);
 
             void TryX(float x)
             {
                 float delta = x - moving.X, gap = Math.Abs(delta);
-                if (gap <= distance && gap < bestX && x >= 0 && x + moving.Width <= parentWidth)
+                if (gap <= distance && gap < bestX && x >= viewport.X
+                    && x <= viewport.X + viewport.Width - moving.Width)
                 { dx = delta; bestX = gap; }
             }
             void TryY(float y)
             {
                 float delta = y - moving.Y, gap = Math.Abs(delta);
-                if (gap <= distance && gap < bestY && y >= 0 && y + moving.Height <= parentHeight)
+                if (gap <= distance && gap < bestY && y >= viewport.Y
+                    && y <= viewport.Y + viewport.Height - moving.Height)
                 { dy = delta; bestY = gap; }
             }
         }

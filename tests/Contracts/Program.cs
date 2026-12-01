@@ -95,6 +95,8 @@ foreach (var type in mod.GetTypes())
     var methods = target.GetMethods(All).Where(m => m.Name == name).ToArray();
     Check(methods.Length == 1, "Missing/ambiguous hook: " + target.Name + "." + name);
     var original = methods[0];
+    Check(target != game.GetType("GameItem") || name is not ("GetValue" or "GetCurrentValue" or "GetNegociatedValue" or "SetShape" or "ValidateShapeState"),
+        "Toolbox must not patch native item prices or shape: " + type.Name);
     Check(!(target == game.GetType("PlayerStore") && (name == "LoadGame" || name == "SaveGame"))
         && !target.Name.StartsWith("ES3") && target.Name != "SaveFiles" && target.Name != "SaveManager",
         "Toolbox must observe lifecycle events, not patch native save IO: " + type.Name);
@@ -156,6 +158,9 @@ Console.WriteLine("PASS drag geometry writer/reader and all eight actual snappin
     var gestures = mod.GetType("ShiftToolbox.NativeWindowGestures", true);
     Check(gestures.GetMethod("WindowTitleHit", All) != null && gestures.GetField("_pinRoot", All) != null,
         "Native window geometry or shared pin container missing");
+    var drag = game.GetType("UIDragHandler", true);
+    Check(drag.GetField("canvas", All)?.FieldType.FullName == "UnityEngine.Canvas",
+        "Tablet reparenting requires the native drag canvas cache");
     var tooltip = mod.GetType("ShiftToolbox.PinButtonTooltip", true);
     Check(tooltip.GetMethod("OnPointerExit", All) != null && tooltip.GetMethod("OnDisable", All) != null,
         "Pin tooltip exit/disable cleanup missing");

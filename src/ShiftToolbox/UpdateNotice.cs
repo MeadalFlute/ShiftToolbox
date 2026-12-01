@@ -20,7 +20,7 @@ namespace ShiftToolbox
         private static string _loggedNotice;
         private static string T(string zh, string en) => InspectionLocale.Text(zh, en);
         private static string Title => T("Shift工具箱更新简报", "Shift Toolbox update brief");
-        private static string NoticeId => Plugin.Version + UpdateNoticeContent.Revision;
+        private const string NoticeId = UpdateNoticeContent.Revision;
 
         internal static void Tick()
         {
@@ -39,6 +39,7 @@ namespace ShiftToolbox
                     }
                     else
                     {
+                        PlaceBanner();
                         if (_countdown != null)
                             _countdown.anchorMax = new Vector2(UpdateNoticeContent.Progress(Time.unscaledTime, _until, Duration), 1);
                         if (Schedule.ConfirmVisible(true, Time.unscaledTime)) Acknowledge("active-for-2s");
@@ -46,7 +47,7 @@ namespace ShiftToolbox
                     }
                     return;
                 }
-                if (Plugin.CfgUpdateSeen == null || Time.unscaledTime < _retryAt) return;
+                if (!ToolboxIntegration.Active || Plugin.CfgUpdateSeen == null || Time.unscaledTime < _retryAt) return;
                 if (_loggedNotice != NoticeId)
                 {
                     _loggedNotice = NoticeId;
@@ -70,7 +71,7 @@ namespace ShiftToolbox
         private static bool InShop() => Plugin.Store() != null && MainMenuUIController.Instance == null
             && StoreUIManager.Instance != null;
 
-        private static bool Ready() => InShop() && CustomUIManager.Instance != null && InspectionLocale.AnnotationsReady
+        private static bool Ready() => Application.isFocused && InShop() && CustomUIManager.Instance != null && InspectionLocale.AnnotationsReady
             && !SaveManager.IsDecoding && !ToolboxIntegration.Loading && !CurrentConverterHelper.isNightCycle
             && !ToolboxIntegration.Busy
             && StartOfDayUIManager.Instance?.UIPanel?.activeSelf != true
@@ -129,6 +130,7 @@ namespace ShiftToolbox
             if (_banner.frame?.closeButton != null) _banner.frame.closeButton.gameObject.SetActive(false);
             var click = _banner.root.AddComponent<Button>();
             click.targetGraphic = _banner.root.GetComponent<Graphic>();
+            click.transition = Selectable.Transition.None;
             click.navigation = new Navigation { mode = Navigation.Mode.None };
             click.onClick.AddListener(OpenDetails);
             PlaceBanner();
@@ -189,7 +191,9 @@ namespace ShiftToolbox
                         top = bounds.Y + bounds.Height + 8f;
                 }
             top = Math.Min(top, Math.Max(8f, parent.rect.height - height - 8f));
-            NativeUi.Place(_banner, parent, new PanelBounds(left, top, width, height));
+            var current = NativeUi.Bounds(_banner.Rect, parent);
+            if (Math.Abs(current.X - left) > .25f || Math.Abs(current.Y - top) > .25f)
+                NativeUi.Place(_banner, parent, new PanelBounds(left, top, width, height));
         }
 
         private static void SavePending()
@@ -207,7 +211,7 @@ namespace ShiftToolbox
 
         private static string DetailsText() => T(UpdateNoticeContent.DetailsChinese, UpdateNoticeContent.DetailsEnglish);
 
-        private static void OpenDetails()
+        internal static void OpenDetails()
         {
             CloseBanner();
             if (_details != null && _details.IsAlive) { _details.Show(); return; }
@@ -218,20 +222,14 @@ namespace ShiftToolbox
             var content = builder.CurrentContainer.GetComponent<VerticalLayoutGroup>();
             if (content != null) { content.childForceExpandHeight = false; content.spacing = 4f; }
             var sections = UpdateNoticeContent.Sections(DetailsText());
+            var labels = new CustomUIElement[sections.Length];
             for (int i = 0; i < sections.Length; i++)
             {
                 if (i > 0) builder.AddSeparator("divider-" + i, 2);
                 builder.AddLabel(sections[i], "details-" + i);
-                if (builder.Last?.text != null)
-                {
-                    builder.Last.text.enableWordWrapping = true;
-                    builder.Last.text.enableAutoSizing = false;
-                    builder.Last.text.fontSize = 15f;
-                    builder.Last.text.paragraphSpacing = 0;
-                    builder.Last.text.lineSpacing = 0;
-                }
+                labels[i] = builder.Last;
             }
-            builder.End();
+            builder.End().AddButton(T("打开工具箱设置", "Open Toolbox settings"), OpenSettings, "open-settings");
             _details = builder.Show();
             if (_details != null && _details.IsAlive && _details.root != null && _details.root.activeInHierarchy)
                 Acknowledge("details-clicked");
@@ -240,9 +238,23 @@ namespace ShiftToolbox
                 float width = Math.Min(580f, Math.Max(240f, parent.rect.width - 24f));
                 float height = Math.Min(560f, Math.Max(180f, parent.rect.height - 40f));
                 NativeUi.FixedSize(_details, width, height);
+                if (content != null && content.transform is RectTransform scrollContent)
+                {
+                    float labelWidth = Math.Max(100f, scrollContent.rect.width - content.padding.horizontal);
+                    foreach (var label in labels) FitLabel(label, labelWidth, 15f);
+                    CustomUIBuilder.RebuildLayout(scrollContent);
+                }
                 NativeUi.Place(_details, parent, new PanelBounds((parent.rect.width - width) / 2,
                     (parent.rect.height - height) / 2, width, height));
             }
+        }
+
+        private static void OpenSettings()
+        {
+            if (NightRunCompatibility.IsAway) return; // Keep the brief open when settings are unavailable.
+            _details?.Close();
+            _details = null;
+            ToolboxPanel.OpenOptions();
         }
 
         private static void CloseBanner()

@@ -7,4 +7,21 @@ WindowSnapTests.Run(Test, Check);
 SettingsSearchTests.Run(Test, Check);
 TooltipCompatibilityTests.Run(Test, Check);
 RapidBoilingTests.Run(Test, Check);
+Test("a new toolbox brief waits for a stable shop and remembers acknowledgement", () =>
+{
+    var schedule = new ShiftToolbox.UpdateNoticeSchedule();
+    string revision = ShiftToolbox.UpdateNoticeContent.Revision;
+    Check(!schedule.Due(revision, "old-brief", true, 1f));
+    Check(!schedule.Due(revision, "old-brief", false, 2f));
+    Check(!schedule.Due(revision, "old-brief", true, 3f));
+    Check(schedule.Due(revision, "old-brief", true, 3.5f));
+    Check(!schedule.ConfirmVisible(true, 4f));
+    Check(!schedule.ConfirmVisible(false, 5f));
+    Check(!schedule.ConfirmVisible(true, 6f));
+    Check(!schedule.ConfirmVisible(true, 7.5f));
+    Check(schedule.ConfirmVisible(true, 8f));
+    schedule.Shown(revision);
+    Check(!schedule.Due(revision, "old-brief", true, 20f));
+    Check(!new ShiftToolbox.UpdateNoticeSchedule().Due(revision, revision, true, 20f));
+});
 Console.WriteLine("Passed " + passed + " toolbox rule tests");

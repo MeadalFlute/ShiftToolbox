@@ -13,6 +13,7 @@ namespace ShiftToolbox
         private static ToolboxPanel _instance;
         private static bool _openRequested;
         private CustomUIWindow _window;
+        private CustomUIWindow _hiddenForNightRun;
         private GameObject _page;
         private RectTransform _content;
         private TMP_InputField _search;
@@ -60,6 +61,7 @@ namespace ShiftToolbox
             || _instance._search != null && _instance._search.gameObject.activeInHierarchy && _instance._search.isFocused);
         internal static void OpenOptions()
         {
+            if (NightRunCompatibility.IsAway) return;
             if (ToolboxIntegration.OpenShared()) return;
             ToolboxRuntime.Ensure(); _openRequested = true;
         }
@@ -85,10 +87,18 @@ namespace ShiftToolbox
             _instance._status.text = text;
             _instance.LayoutRows(false);
         }
+        internal static void CancelInput()
+        {
+            var panel = _instance;
+            if (panel == null) return;
+            if (panel._capture != null) panel.EndCapture(null);
+            if (panel._search != null && panel._search.isFocused) panel._search.DeactivateInputField();
+        }
         private void Awake() { _instance = this; }
         private void OnDestroy() { ClearPage(); if (_instance == this) _instance = null; }
         private void ClearPage()
         {
+            _hiddenForNightRun = null;
             EndCapture(null);
             if (_page != null) { _page.SetActive(false); Destroy(_page); }
             var owned = _standalone ? _window : null;
@@ -114,7 +124,8 @@ namespace ShiftToolbox
         }
         private void UpdatePanel()
         {
-            if (!ToolboxIntegration.SharedPanelKey && Plugin.Down(Plugin.CfgKeyPanel))
+            if (UpdateNightRunVisibility()) return;
+            if (Application.isFocused && !ToolboxIntegration.SharedPanelKey && Plugin.Down(Plugin.CfgKeyPanel))
             {
                 if (_standalone && _page != null) ClearPage(); else OpenOptions();
             }
@@ -162,6 +173,28 @@ namespace ShiftToolbox
                     if (Input.GetKeyDown(key)) { EndCapture(key); return; }
                 }
             }
+        }
+        private bool UpdateNightRunVisibility()
+        {
+            if (NightRunCompatibility.IsAway)
+            {
+                _openRequested = false;
+                // QuickSL owns visibility for the shared window, including its Toolbox tab.
+                if (_standalone && _window != null && _window.IsVisible)
+                {
+                    _hiddenForNightRun = _window;
+                    _window.Hide();
+                }
+                CancelInput();
+                return true;
+            }
+
+            var hidden = _hiddenForNightRun;
+            _hiddenForNightRun = null;
+            // Restore visibility without bringing the window to the front.
+            if (_standalone && hidden != null && ReferenceEquals(hidden, _window) && hidden.IsAlive)
+                hidden.root.SetActive(true);
+            return false;
         }
         private string CompatibilityMessage()
         {
@@ -213,6 +246,8 @@ namespace ShiftToolbox
             var scroll = viewport.AddComponent<ScrollRect>();
             scroll.viewport = viewportRect; scroll.content = _content; scroll.horizontal = false;
             scroll.inertia = false; scroll.scrollSensitivity = 32; scroll.movementType = ScrollRect.MovementType.Clamped;
+            var brief = Button(InspectionLocale.Text("查看更新简报", "Read the update brief"), UpdateNotice.OpenDetails);
+            Register(brief.Rect, "更新简报 功能介绍 Update brief Features", 36);
             BuildOptions();
             Section("快捷键", "Hotkeys");
             foreach (var binding in Plugin.Hotkeys)

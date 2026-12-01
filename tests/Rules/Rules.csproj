@@ -14,5 +14,6 @@
     <Compile Include="../../src/ShiftToolbox/SettingsSearch.cs" Link="SettingsSearch.cs" />
     <Compile Include="../../src/ShiftToolbox/TooltipCompatibility.cs" Link="TooltipCompatibility.cs" />
     <Compile Include="../../src/ShiftToolbox/RapidBoiling.cs" Link="RapidBoiling.cs" />
+    <Compile Include="../../src/ShiftToolbox/UpdateNoticeSchedule.cs" Link="UpdateNoticeSchedule.cs" />
   </ItemGroup>
 </Project>

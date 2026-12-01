@@ -143,6 +143,7 @@ public static partial class OfflineMonoFixture
             CheckSmallContainerDetails(mod, game);
             CheckMiddlePinRejections(mod);
             CheckPinnedCompositionLifecycle(mod, game);
+            CheckNightRunPanelGate(mod, game);
         }
         finally
         {
@@ -152,6 +153,45 @@ public static partial class OfflineMonoFixture
 
     private static Action<TBuilder, TItem> ProbeTooltipLayer<TBuilder, TItem>(Action call) => (builder, item) => call();
     private static Func<T> ProbeCurrent<T>(Func<object> current) => () => (T)current();
+
+    private static void CheckNightRunPanelGate(Assembly mod, Assembly game)
+    {
+        var mapType = game.GetType("MapUIManager", true);
+        var instance = mapType.GetProperty("Instance", All);
+        var current = mapType.GetProperty("Current", All);
+        var locationType = game.GetType("DelegateAfterhourLocation", true);
+        var panelType = mod.GetType("ShiftToolbox.ToolboxPanel", true);
+        var requested = panelType.GetField("_openRequested", All);
+        var gate = panelType.GetMethod("UpdateNightRunVisibility", All);
+        var panel = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(panelType);
+        var map = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(mapType);
+        // Model a live manager for Unity's null comparison. Only managed location data is read.
+        var unityObject = mapType.BaseType.Assembly.GetType("UnityEngine.Object", true);
+        unityObject.GetField("m_CachedPtr", All).SetValue(map, new IntPtr(1));
+        object previousMap = instance.GetValue(null), previousRequest = requested.GetValue(null);
+        bool Blocked() => (bool)gate.Invoke(panel, null);
+        void At(string id)
+        {
+            var location = Activator.CreateInstance(locationType);
+            locationType.GetField("id", All).SetValue(location, id);
+            current.SetValue(map, location);
+        }
+        try
+        {
+            instance.SetValue(null, map);
+            At("commissary");
+            requested.SetValue(null, true);
+            if (Blocked() || !(bool)requested.GetValue(null)) throw new Exception("Ordinary outing blocked Toolbox settings.");
+            At("nightrun.run");
+            if (!Blocked() || (bool)requested.GetValue(null)) throw new Exception("Night Run did not cancel pending Toolbox open.");
+            panelType.GetMethod("OpenOptions", All).Invoke(null, null);
+            if ((bool)requested.GetValue(null) || !Blocked()) throw new Exception("Night Run accepted a settings open request.");
+            current.SetValue(map, null);
+            if (Blocked() || (bool)requested.GetValue(null)) throw new Exception("Return blocked settings or reopened a closed panel.");
+        }
+        finally { instance.SetValue(null, previousMap); requested.SetValue(null, previousRequest); }
+        Console.WriteLine("PASS native Night Run location gate: other outings unaffected, panel opens blocked while away, no queued reopen on return; visibility requires Unity.");
+    }
 
     private static void CheckPhoneGreeting(Assembly mod, Assembly game, Func<bool, object> setting)
     {
@@ -385,7 +425,9 @@ public static partial class OfflineMonoFixture
         var clicked = gestures.GetMethod("ConsumePinClick", All);
         var armed = gestures.GetField("_pinPressAllowed", All);
         var pointerId = gestures.GetField("_pinPointerId", All);
+        var pendingSnap = gestures.GetField("_pendingSnap", All);
         object oldArmed = armed.GetValue(null), oldPointer = pointerId.GetValue(null);
+        object oldSnap = pendingSnap.GetValue(null);
         var pointerType = pressed.GetParameters()[0].ParameterType;
         var button = pointerType.GetProperty("button", All);
         var pointer = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(pointerType);
@@ -409,9 +451,16 @@ public static partial class OfflineMonoFixture
             Button("Left");
             pressed.Invoke(null, new[] { pointer });
             if ((bool)armed.GetValue(null)) throw new Exception("Left-button press did not cancel pending pinning.");
-            Console.WriteLine("PASS actual game Mono middle-pin rejection: left/right/null/unarmed/mismatched pointer excluded, pending gesture consumed and left press cancels; live modifier/drag sampling requires Unity.");
+            armed.SetValue(null, true);
+            pointerId.SetValue(null, 11);
+            pendingSnap.SetValue(null, System.Runtime.Serialization.FormatterServices.GetUninitializedObject(pendingSnap.FieldType));
+            gestures.GetMethod("CancelInput", All).Invoke(null, null);
+            Button("Middle");
+            if (pendingSnap.GetValue(null) != null || (bool)clicked.Invoke(null, new[] { pointer }))
+                throw new Exception("Cancelling window input retained a snap or let a pending middle click pin a window.");
+            Console.WriteLine("PASS actual game Mono middle-pin rejection and pending window-input cancellation; live modifier/drag sampling requires Unity.");
         }
-        finally { armed.SetValue(null, oldArmed); pointerId.SetValue(null, oldPointer); }
+        finally { armed.SetValue(null, oldArmed); pointerId.SetValue(null, oldPointer); pendingSnap.SetValue(null, oldSnap); }
     }
 
     private static void CheckPinnedCompositionLifecycle(Assembly mod, Assembly game)

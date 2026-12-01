@@ -11,12 +11,12 @@ Utility mod for **Probably Stolen**, split out of QuickSL. Works on its own or a
 - Water quality, glowing-berry and brewing quality labels, reusing native localized terms with safe fallbacks.
 - Shift-held composition details: containers list names, actual amounts and shares, all non-zero components sorted by share; droppers and graduated cylinders included.
 - While moving items, pouring or using tools, hold the details key to inspect the hovered target; Shift + middle-click pins details.
-- Chemistry annotations, automatic container naming, hydroponic-nutrient detection and premium reagent `*` marks.
-- Automatic stirring and smart extrusion (picks an item when a single component is at least 70% and the recipe is unique; never produces by itself).
-- Rapid extraction, rapid chemistry reactions and rapid boiling, each off by default.
+- Chemical containers are named by composition in hover, drag and equipped-use tooltips. A reagent gets a `*` if heavy metals plus chemical contamination (counted up to 0.7%) are at most 1%.
+- Automatic stirring handles batches of coffee beans and other ordinary ingredients, falling back to the game's blending path for custom blend logic. Smart extrusion picks a product when one component is at least 70% and the recipe is unique.
+- Rapid extraction, rapid chemistry reactions (up to 325 steps per frame) and rapid boiling, each off by default.
 - Fish pond, water purifier, hydroponics and evaporator projections; hydroponics also shows growth score, remaining nutrient and per-quality yields.
 - Runtime machine module-slot access, off by default and limited to module slots.
-- Window snapping while dragging (optionally requiring Shift); Shift + middle-click on a title bar toggles always-on-top, newest on top.
+- Drag windows to snap against each other or the game window edges (optionally requiring Shift). Shift + middle-click a title bar or anywhere on the trade panel to toggle pinning. The most recently pinned window stays on top.
 - Settings search by Chinese/English name, category and configuration key.
 
 ## Install
@@ -30,6 +30,7 @@ It works standalone with every feature available. With the split QuickSL install
 ## Usage
 
 - Panel: **F8** by default, or Main menu / in-game → Mods settings → Shift Toolbox → **Open Shift Toolbox**.
+- A new brief appears once when you enter the shop and takes you straight to settings. Select “Read the update brief” in the toolbox to reopen it anytime.
 - Details key: Shift by default; either Shift works when bound. Gestures that require Shift still use the physical key.
 - The top-level “modify regular item tooltips” switch turns off hover labels, tooltip renaming and machine alerts in one place; automation is unaffected.
 - With AdvancedUI enabled, the toolbox yields the regular and detail tooltips to avoid duplicate rendering and restores them when disabled.
@@ -38,6 +39,7 @@ It works standalone with every feature available. With the split QuickSL install
 ## Compatibility
 
 - **QuickSL**: the split build shares the panel through the public service protocol; an old 0.9.x full package that still bundles the utilities makes the toolbox suspend its own actions to avoid duplicates.
+- **The Long Night**: the settings panel stays hidden during destination selection, combat, and results. Its previous visibility is restored on return to the shop. With QuickSL 1.0.2 or later, QuickSL manages the shared panel.
 - **AdvancedUI / Item Details**: AdvancedUI takes over tooltip rendering. With Item Details alone, the toolbox yields water quality and wine annotations and keeps auto naming, the “Hold Shift for details” hint and machine warnings. On normal hover, it omits duplicate power warnings for running hydroponics and keeps measured water shortages and overnight power forecasts. Saved settings stay intact.
 - **Vanilla Brewing Expansion**: the expansion keeps its own recipe containers, and its item-drop dissolving behaviour is protected.
 - **Proper Signboards**: signboard rewind compatibility belongs to QuickSL, not the toolbox.

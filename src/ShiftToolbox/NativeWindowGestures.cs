@@ -35,15 +35,18 @@ namespace ShiftToolbox
         // UI-only state: never add callbacks, tags or decorated titles to the captured game graph.
         private static readonly List<PinnedWindow> Pinned = new();
         private static readonly List<PinControl> Controls = new();
+        private static readonly List<RectTransform> KeptPinRoots = new();
         private static string _error;
         private static bool _pinPressAllowed;
         private static int _pinPointerId;
         private static PixelWindow _pendingSnap;
         private static Vector2 _pendingSnapSize;
         private static RectTransform _pinRoot;
+        private static GameObject _tabletPinPress;
+        private static Vector2 _tabletPinPosition;
         internal static bool Shift => Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
         private static bool Available => !ToolboxIntegration.Busy;
-        private static bool InputAvailable => Available && !ToolboxPanel.SuppressHotkeys && !ToolboxIntegration.PeerCapturing;
+        private static bool InputAvailable => Application.isFocused && Available && !ToolboxPanel.SuppressHotkeys && !ToolboxIntegration.PeerCapturing;
         private static bool PinBusy => WindowGestureRules.PinInteractionBusy(Input.GetMouseButton(0),
             ItemMouseDragHandler.current != null && ItemMouseDragHandler.current.IsDraggingItem,
             ItemMultiSelectHandler.current != null && ItemMultiSelectHandler.current.IsGroupDragging,
@@ -91,13 +94,6 @@ namespace ShiftToolbox
             Toggle(window);
         });
 
-        private static bool TitleHit(RectTransform rect, PointerEventData pointer, float height)
-        {
-            return RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, pointer.position,
-                pointer.pressEventCamera, out var point)
-                && WindowGestureRules.TitleHit(point.x - rect.rect.xMin, point.y - rect.rect.yMax, rect.rect.width, height);
-        }
-
         private static bool WindowTitleHit(PixelWindow window, PointerEventData pointer)
         {
             return RectTransformUtility.ScreenPointToLocalPointInRectangle(window.rectTransform, pointer.position,
@@ -131,6 +127,15 @@ namespace ShiftToolbox
             var canvas = UIFamilyLayer.RaisedCanvas;
             if (canvas == null) return;
             UIFamilyLayer.SyncScale();
+            if (_pinRoot != null)
+            {
+                for (int i = 0; i < _pinRoot.childCount; i++)
+                    if (!Pinned.Exists(p => p.Rect == _pinRoot.GetChild(i)))
+                    {
+                        KeepPinRoot();
+                        break;
+                    }
+            }
             if (_pinRoot == null)
             {
                 _pinRoot = (RectTransform)new GameObject("shift.toolbox.pinned-windows", typeof(RectTransform)).transform;
@@ -149,10 +154,17 @@ namespace ShiftToolbox
                 // family focus changes cannot discard a pinned window's home record.
                 if (rect.parent != _pinRoot)
                 {
+                    var position = rect.position;
                     if (entry.Window != null) UIFamilyLayer.ReleaseWindow(entry.Window);
-                    entry.Home = rect.parent;
-                    entry.HomeIndex = rect.GetSiblingIndex();
-                    rect.SetParent(_pinRoot, true);
+                    // A prior native adoption may release straight back into the pin root.
+                    // Never record a mod-owned parent as the window's home.
+                    if (rect.parent != null && !IsPinLayer(rect.parent))
+                    {
+                        entry.Home = rect.parent;
+                        entry.HomeIndex = rect.GetSiblingIndex();
+                    }
+                    if (rect.parent != _pinRoot) Reparent(entry, _pinRoot);
+                    rect.position = position;
                 }
                 if (rect.GetSiblingIndex() != index) rect.SetSiblingIndex(index);
                 index++;
@@ -168,6 +180,15 @@ namespace ShiftToolbox
         });
 
         private static PinnedWindow Find(PixelWindow window) => Pinned.Find(p => ReferenceEquals(p.Window, window));
+
+        internal static bool OwnsParent(RectTransform rect)
+            => rect != null && _pinRoot != null && rect.parent == _pinRoot;
+
+        private static void Reparent(PinnedWindow entry, Transform parent)
+        {
+            entry.Rect.SetParent(parent, true);
+            if (entry.Panel != null) TabletDragCanvas.Refresh(entry.Panel);
+        }
 
         private static void Decorate(PinnedWindow entry)
         {
@@ -191,10 +212,14 @@ namespace ShiftToolbox
                 + "</color> " + (window.titleString ?? "");
             if (entry.Title.text != text) entry.Title.text = text;
             entry.Title.overflowMode = TextOverflowModes.Ellipsis;
-            var size = entry.Title.rectTransform.sizeDelta;
+            var titleRect = entry.Title.rectTransform;
+            var size = titleRect.sizeDelta;
+            if (!entry.TitleReserved || size != entry.TitleSize) entry.RawTitleSize = size;
+            entry.RawTitlePosition = entry.TitlePosition = titleRect.anchoredPosition;
             float available = Math.Max(0, window.widthPixels - 36);
             size.x = Math.Min(available, Math.Max(size.x, entry.Title.GetPreferredValues(text).x));
-            entry.Title.rectTransform.sizeDelta = size;
+            titleRect.sizeDelta = entry.TitleSize = size;
+            entry.TitleReserved = true;
         }
 
         internal static void Closed(PixelWindow window) => Guard(() =>
@@ -211,10 +236,17 @@ namespace ShiftToolbox
         {
             if (entry.Window != null) UIFamilyLayer.ReleaseWindow(entry.Window);
             var rect = entry.Rect;
-            if (rect != null && _pinRoot != null && rect.parent == _pinRoot && entry.Home != null)
+            if (OwnsParent(rect))
             {
-                rect.SetParent(entry.Home, true);
-                rect.SetSiblingIndex(entry.HomeIndex);
+                var home = entry.Home;
+                bool original = home != null && !IsPinLayer(home);
+                if (!original && entry.Window != null)
+                    home = LetterboxManager.DockRoot != null ? LetterboxManager.DockRoot : RenderHandler.current?.windowUICanvas?.transform;
+                if (home != null && !IsPinLayer(home))
+                {
+                    Reparent(entry, home);
+                    if (original) rect.SetSiblingIndex(entry.HomeIndex);
+                }
             }
             if (entry.TitleReserved && entry.Title != null)
             {
@@ -234,11 +266,7 @@ namespace ShiftToolbox
             if (entry.Title != null)
             {
                 entry.Title.overflowMode = entry.Overflow;
-                if (entry.Window != null)
-                {
-                    entry.Title.text = entry.Window.titleString ?? "";
-                    entry.Window.Validate();
-                }
+                if (entry.Window != null) entry.Title.text = entry.Window.titleString ?? "";
             }
         }
 
@@ -295,18 +323,54 @@ namespace ShiftToolbox
             entry.BadgeTitleRect = title.rect; entry.BadgeScale = title.localScale;
         }
 
-        internal static void TabletClicked(GameObject panel, PointerEventData pointer) => Guard(() =>
+        private static void TickTabletPin()
         {
-            bool middle = pointer?.button == PointerEventData.InputButton.Middle && ConsumePinClick(pointer);
-            if (pointer == null || !InputAvailable
-                || Plugin.CfgWindowPin?.Value != true || panel == null || !panel.activeInHierarchy) return;
-            var frame = panel.GetComponent<NegotiationTabletFrame>();
-            if (frame?.clientName == null || !TitleHit(frame.clientName.rectTransform, pointer, frame.clientName.rectTransform.rect.height)
-                || pointer.button == PointerEventData.InputButton.Middle && !middle
-                || !WindowGestureRules.PinClick(Shift, pointer.button == PointerEventData.InputButton.Middle,
-                    pointer.clickCount, PinBusy || pointer.dragging, true)) return;
-            ToggleTablet(panel, frame.clientName);
-        });
+            var panel = NegociationUIManager.Instance?.uiObject;
+            if (!InputAvailable || !Shift || PinBusy || Plugin.CfgWindowPin?.Value != true
+                || panel == null || !panel.activeInHierarchy)
+            {
+                _tabletPinPress = null;
+                return;
+            }
+            bool down = Input.GetMouseButtonDown(2);
+            bool up = Input.GetMouseButtonUp(2);
+            if (!down && _tabletPinPress == null) return;
+            var system = EventSystem.current;
+            if (system == null)
+            {
+                _tabletPinPress = null;
+                return;
+            }
+            Vector2 point = Input.mousePosition;
+            if (down)
+            {
+                _tabletPinPress = TabletAt(panel, system, point) ? panel : null;
+                _tabletPinPosition = point;
+            }
+            if (_tabletPinPress != panel
+                || !WindowGestureRules.TabletPinWithinDragThreshold((point - _tabletPinPosition).sqrMagnitude, system.pixelDragThreshold))
+            {
+                _tabletPinPress = null;
+                return;
+            }
+            if (!up) return;
+            _tabletPinPress = null;
+            if (!TabletAt(panel, system, point)) return;
+            var title = panel.GetComponent<NegotiationTabletFrame>()?.clientName;
+            if (title != null) ToggleTablet(panel, title);
+        }
+
+        private static bool TabletAt(GameObject panel, EventSystem system, Vector2 point)
+        {
+            // The top raycast target must belong to the tablet, even over its
+            // individual controls. Keep Unity's original pointer routing intact.
+            var pointer = new PointerEventData(system) { position = point, button = PointerEventData.InputButton.Middle };
+            var hits = new Il2CppSystem.Collections.Generic.List<RaycastResult>();
+            system.RaycastAll(pointer, hits);
+            if (hits.Count == 0) return false;
+            var hit = hits[0].gameObject;
+            return hit != null && (hit == panel || hit.transform.IsChildOf(panel.transform));
+        }
 
         private static void ToggleTablet(GameObject panel, TextMeshProUGUI title)
         {
@@ -324,12 +388,8 @@ namespace ShiftToolbox
 
         internal static void Tick() => Guard(() =>
         {
-            if (Plugin.CfgWindowPin?.Value == true)
-            {
-                var panel = NegociationUIManager.Instance?.uiObject;
-                if (panel != null && panel.GetComponent<NegotiationPinInput>() == null)
-                    panel.AddComponent<NegotiationPinInput>();
-            }
+            PruneKeptPinRoots();
+            TickTabletPin();
             UpdateControls();
             if (_pinPressAllowed && (!Available || PinBusy || !Shift || ToolboxPanel.SuppressHotkeys))
                 _pinPressAllowed = false;
@@ -344,11 +404,7 @@ namespace ShiftToolbox
                 Pinned.RemoveAt(i);
                 Restore(entry);
             }
-            if (Pinned.Count == 0 && _pinRoot != null)
-            {
-                UnityEngine.Object.Destroy(_pinRoot.gameObject);
-                _pinRoot = null;
-            }
+            if (Pinned.Count == 0) ReleasePinRoot();
         });
 
         internal static void Drag(TreeNodeRender node, Vector3 before, Vector2 size, PointerEventData pointer)
@@ -396,7 +452,16 @@ namespace ShiftToolbox
                     && (other.rectTransform.parent == parent || Find(window) != null || Find(other) != null))
                     others.Add(WindowBounds(other, area));
             var current = WindowBounds(window, area);
-            var next = WindowSnap.Align(current, others, area.rect.width, area.rect.height);
+            var root = canvas?.rootCanvas;
+            var camera = root != null && root.renderMode != RenderMode.ScreenSpaceOverlay ? root.worldCamera : null;
+            PanelBounds? screen = null;
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(area, new Vector2(0, Screen.height),
+                    camera, out var topLeft)
+                && RectTransformUtility.ScreenPointToLocalPointInRectangle(area, new Vector2(Screen.width, 0),
+                    camera, out var bottomRight) && bottomRight.x > topLeft.x && topLeft.y > bottomRight.y)
+                screen = new PanelBounds(topLeft.x - area.rect.xMin, area.rect.yMax - topLeft.y,
+                    bottomRight.x - topLeft.x, topLeft.y - bottomRight.y);
+            var next = WindowSnap.Align(current, others, area.rect.width, area.rect.height, screen: screen);
             rect.position += area.TransformVector(new Vector3(next.X - current.X, current.Y - next.Y, 0));
         }
 
@@ -412,8 +477,7 @@ namespace ShiftToolbox
 
         internal static void Disable()
         {
-            _pendingSnap = null;
-            _pinPressAllowed = false;
+            CancelInput();
             foreach (var control in Controls) control.Remove();
             Controls.Clear();
             PinButtonArt.Clear();
@@ -421,10 +485,56 @@ namespace ShiftToolbox
             {
                 var entry = Pinned[Pinned.Count - 1];
                 Pinned.RemoveAt(Pinned.Count - 1);
-                Restore(entry);
+                Guard(() => Restore(entry));
             }
-            if (_pinRoot != null) UnityEngine.Object.Destroy(_pinRoot.gameObject);
+            ReleasePinRoot();
+            PruneKeptPinRoots();
+        }
+
+        internal static void CancelInput()
+        {
+            _pendingSnap = null;
+            _pinPressAllowed = false;
+            _pinPointerId = 0;
+            _tabletPinPress = null;
+        }
+
+        private static void ReleasePinRoot()
+        {
+            // A native window that could not be restored must survive cleanup.
+            if (_pinRoot == null) return;
+            if (_pinRoot.childCount != 0) { KeepPinRoot(); return; }
+            UnityEngine.Object.Destroy(_pinRoot.gameObject);
             _pinRoot = null;
+        }
+
+        private static void KeepPinRoot()
+        {
+            var names = new List<string>();
+            for (int i = 0; i < _pinRoot.childCount; i++) names.Add(_pinRoot.GetChild(i).name);
+            EventLog.Write("[WindowGestures] pin root kept: " + string.Join(", ", names));
+            KeptPinRoots.Add(_pinRoot);
+            _pinRoot = null;
+        }
+
+        private static bool IsPinLayer(Transform parent)
+        {
+            bool Within(Transform root) => root != null && (parent == root || parent.IsChildOf(root));
+            if (Within(_pinRoot)) return true;
+            foreach (var root in KeptPinRoots)
+                if (Within(root)) return true;
+            return false;
+        }
+
+        private static void PruneKeptPinRoots()
+        {
+            for (int i = KeptPinRoots.Count - 1; i >= 0; i--)
+            {
+                var root = KeptPinRoots[i];
+                if (root != null && root.childCount != 0) continue;
+                if (root != null) UnityEngine.Object.Destroy(root.gameObject);
+                KeptPinRoots.RemoveAt(i);
+            }
         }
 
         private static void UpdateControls()
@@ -602,9 +712,31 @@ namespace ShiftToolbox
         private static void Report(Exception e)
         {
             string error = e.GetType().Name + ": " + e.Message;
-            if (_error != error) EventLog.Write("[WindowGestures] " + error);
+            if (_error != error) EventLog.Write("[WindowGestures] " + e);
             _error = error;
         }
+    }
+
+    // The native drag handler caches the canvas in Awake and on its own docking path.
+    internal static class TabletDragCanvas
+    {
+        private static readonly System.Reflection.FieldInfo NativeCanvas = AccessTools.Field(typeof(UIDragHandler), "canvas");
+
+        internal static void Refresh(GameObject panel)
+        {
+            if (NativeCanvas == null) return;
+            foreach (var drag in panel.GetComponentsInChildren<UIDragHandler>(true))
+            {
+                var canvas = drag.GetComponentInParent<Canvas>(true);
+                if (canvas != null) NativeCanvas.SetValue(drag, canvas);
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(UIFamilyLayer), "Adopt")]
+    internal static class NativePinnedAdoptionPatch
+    {
+        [HarmonyPrefix] private static bool Prefix(RectTransform windowRect) => !NativeWindowGestures.OwnsParent(windowRect);
     }
 
     internal sealed class PinButtonTooltip : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
@@ -633,12 +765,6 @@ namespace ShiftToolbox
             if (_hovered && OverlayHandler.current != null) OverlayHandler.current.HideTooltip();
             _hovered = false;
         }
-    }
-
-    internal sealed class NegotiationPinInput : MonoBehaviour, IPointerDownHandler, IPointerClickHandler
-    {
-        public void OnPointerDown(PointerEventData eventData) => NativeWindowGestures.PointerPressed(eventData);
-        public void OnPointerClick(PointerEventData eventData) => NativeWindowGestures.TabletClicked(gameObject, eventData);
     }
 
     [HarmonyPatch(typeof(UIDragHandler), nameof(UIDragHandler.MoveFront))]

@@ -16,6 +16,248 @@
 
 ## Current development
 
+2026-12-01, 1.0.19: DS review follow-up. Retained pin layers never become a
+window's restore parent; prune those layers once empty without destroying
+unrestored windows. Zero drag threshold accepts an unmoved pointer only.
+The log now reports `commitEndReasons` alongside the direct commit count
+and sizes. Simplified Chinese copy explicitly names the trade panel gesture.
+75 rules, 56 hook contracts, Workshop metadata, game Mono and frozen QuickSL
+passed. Deployed: `out/deploy-20261201-210108/deployment.json`.
+Review: `../Signboard/2026-12-01-shift-toolbox-1.0.19-review-followup.md`.
+
+Blend coverage boundary: the 62-item live log observed single-item commits;
+it does not verify synchronous multi-state label callback replay or rollback.
+A later drain can see multiple eligible items already in the input grid,
+for example after loading ingredients at night with auto-blend unavailable.
+The planner and milestone rules are tested, but actual replay, exceptions
+and rollback through Unity callbacks remain unverified. Do not queue the
+work across Unity frames.
+
+## 1.0.18 development
+
+2026-12-01, 1.0.18: after the player confirmed the title click worked in 1.0.17,
+Shift+middle now works across the visible negotiation tablet, including its
+controls. Both ends of the gesture must hit the same topmost tablet.
+Regular PixelWindows still require their title bar. Full offline suite passed;
+the expanded Unity hit area needs a live check. Deployed:
+`out/deploy-20261201-204713/deployment.json`. Review:
+`../Signboard/2026-12-01-shift-toolbox-1.0.18-review.md`.
+
+## 1.0.17 development
+
+2026-12-01, 1.0.17: the player reported that Shift+middle did not pin the
+negotiation tablet. Track the middle press and release over the topmost
+tablet name/badge rect, excluding selectable controls and drag motion.
+This avoids requiring Unity to deliver both pointer events to the tablet
+root. Stock PixelWindow gesture hooks and the optional pin button remain
+unchanged. Offline suite passed (75 rules, 56 contracts, Workshop metadata,
+game Mono and QuickSL); actual tablet hits still need live confirmation.
+Receipt: `out/deploy-20261201-204257/deployment.json`.
+
+1.0.16 live acceptance: 62 coffee beans took 247.1 ms, all 62 direct, no
+native blending, `splits=accept-boundary:62`. Keep the original synchronous
+placement boundary; no chemistry change in 1.0.17.
+
+## 1.0.16 development
+
+2026-12-01, 1.0.16: DS review follow-up. The test script detects the local Steam
+Workshop library (or accepts explicit input); absent fixtures report a skip.
+Synchronous blend boundaries are unchanged; group logs record first/largest
+commit size and split reasons. One machine's exception no longer aborts the
+rest of the queue, and failures are not retried on a later frame. Reposition
+the visible brief as nearby notices appear, preserve its details when
+settings are unavailable during Night Run, and log and retire pin roots
+that still contain unrestored windows. 75 rules, 56 contracts, zero
+capabilities, installed callback metadata, game Mono and frozen QuickSL
+passed. Deployed; new diagnostics and Unity window checks need live testing.
+Receipt: `out/deploy-20261201-203452/deployment.json`. Review follow-up:
+`../Signboard/2026-12-01-shift-toolbox-1.0.16-review-followup.md`.
+
+## 1.0.15 development
+
+2026-12-01, 1.0.15: the 1.0.14 log showed 45 items at 4301.7 ms,
+4208.1 ms in native blending, with zero direct commits. Its two reported
+blockers were both Pawnshop Billboards 1.0.54's hanging-item snapshot
+prefix, on GameItem.SyncModifiedState and ValidateShapeState. The reviewed
+prefix only invalidates the billboard cache for items in a hanging tree.
+The fast path still calls the patched refresh methods; the exact prefix
+is admitted on those two targets. Use one part-tag order across planning,
+read comparison, and commit. The game-Mono fixture checks the five Workshop
+patch sets together and runs the direct planner with game item/tag objects
+for coffee, keeping special ore on the native path. 75 rules and 56 hook
+contracts passed. Deployed; Unity drag timing still pending.
+Receipt: `out/deploy-20261201-183810/deployment.json`. Details:
+`../Signboard/2026-12-01-shift-toolbox-blend-billboards.md`.
+
+## 1.0.14 development
+
+2026-12-01, 1.0.14: ordinary prefixes/postfixes on the five audited liquid
+read APIs no longer require an allowlisted module. Compare their actual
+results against the input and container state before batching and after the
+tentative final write; restore original tags on mismatch before consuming
+inputs. The batch path also works without Pen. Native label-dependent
+transitions can split a commit, as can grid placement boundaries. Recipe
+and mutation hooks still require review, as do transpilers and inner hooks.
+This is a read consistency check, not proof of arbitrary hook behavior.
+75 rules, 56 hook contracts, real Workshop callback metadata, game Mono and
+frozen QuickSL tests passed. Deployed; live timing pending. Receipt:
+`out/deploy-20261201-183023/deployment.json`. Details:
+`../Signboard/2026-12-01-shift-toolbox-blend-read-hooks.md`.
+
+## 1.0.13 development
+
+2026-12-01, 1.0.13: 1.0.12's 45-item drag took 4328.1 ms, 4239.2 ms in
+the native blend. Machine Status Badges 1.0.26's scoped tag-read prefix
+blocked all 45 items. Verified it returns the same tag value or default,
+while omitting missing-key insertion during badge reads. Admitted the
+reviewed prefix and expanded inspection to report all blockers. Tested
+real callback metadata for Badges, Pen, Water Tank Visualizer and Vanilla
+Chemistry Expansion together. Receipt: `out/deploy-20261201-182823/deployment.json`.
+
+## 1.0.12 development
+
+2026-12-01, 1.0.12: the 1.0.11 live run did not enter the Pen path:
+Harmony method inspection by name threw on overloaded GameItem tag accessors.
+A 52-item drop took 4756.9 ms, 4649.4 ms inside the native blend path.
+Resolve the string overloads explicitly and exercise inspection against the real
+game DLL in the Mono fixture. For the reviewed Pen label hooks, compute all
+eligible ingredients in the current grid run in memory before committing the
+bottle and consuming the inputs. Publish at most four water feature states
+and refresh the sprite once per commit. Grid placement boundaries can split
+a large drop; logs count both ingredients and `directCommits`.
+
+75 rules, 56 hook contracts, loader scan, game Mono and frozen QuickSL tests
+passed. Installed with the game closed; live timing pending.
+Receipt: `out/deploy-20261201-182055/deployment.json`; package:
+`out/ShiftToolbox-1.0.12.zip`. Details:
+`../Signboard/2026-12-01-shift-toolbox-pen-batch.md`.
+
+## 1.0.11 development
+
+2026-12-01, 1.0.11: the 1.0.10 live log showed 45-item auto-blend at
+2711.5 ms, including 2633.0 ms in native blending. Pen QoL's water-label
+prefix blocked direct blending for all 45 items. For the reviewed Pen 1.2.1
+prefix/postfix pair, replay the first addition, first two purity changes and
+final state as needed through the installed hooks. This keeps the native
+purity mismatch effects and Pen's final labels while updating the bottle
+sprite once per ingredient. Unreviewed hooks and special handling still
+use the native path. Group logs include a `penCompatible` count.
+
+Build, rules, 56 native hook contracts, loader scan, game Mono fixture and
+frozen QuickSL protocol passed. Installed with the game closed; DLL and manifest
+match and 121 player files were unchanged. Live timing is pending.
+Receipt: `out/deploy-20261201-181248/deployment.json`; package:
+`out/ShiftToolbox-1.0.11.zip`. Evidence and live check:
+`../Signboard/2026-12-01-shift-toolbox-pen-blend.md`.
+
+## 1.0.10 development
+
+2026-12-01, 1.0.10: the 1.0.9 session had verbose logging off, so its blend
+time cannot be recovered. Inspection found that the active WaterTankVisualizer
+2.2.59 sprite postfix blocked direct blending for every bottle. The reviewed
+build can now refresh its sprites once, while supported bottles with active or
+unknown label sync preserve per-add native handling. Other unreviewed patches
+still fall back, including Pen QoL's per-add water-label synchronization.
+Slow group drops log direct/native time, remaining drag time and fallback causes
+without verbose logging. Nutrient naming already counted microbes and organic
+waste; the combined 1% gate now uses water as its denominator, while the mineral
+ratio still uses water plus minerals.
+
+Release build, 74 rules, 56 native hooks, zero-capability scan, standalone
+game Mono and frozen QuickSL protocol passed. Installed with the game closed.
+Receipt: `out/deploy-20261201-175811/deployment.json`; package:
+`out/ShiftToolbox-1.0.10.zip`. Details and live check:
+`../Signboard/2026-12-01-shift-toolbox-blend-followup.md`.
+
+## 1.0.9 development
+
+2026-12-01, 1.0.9: automated blending computes the native ten-round loss,
+amount and temperature updates in memory from the live liquid registry, then
+validates and refreshes the bottle once per ingredient. Group drops still free
+input slots and check capacity between ingredients. Custom blend hooks, unusual
+containers and ambiguous intermediate purity state use the native entry point.
+The reviewed Vanilla Chemistry Expansion 1.11.1 hooks are allowed only on
+unaffected items; its ore, strain and meat-vial paths stay native.
+Rapid reactions are capped at 325 steps per frame. Premium reagents count
+heavy metals and cap the chemical contaminant contribution at 0.7%, with
+a 1% combined limit. Without chemical contamination the heavy metal limit
+changed from less than 0.1% to no more than 1%. Hydroponics retains the six direct native penalties; sugar and starch
+are not among them. Equipped-use tooltips use the same naming gate as drag
+tooltips. Native floating windows also snap to the physical game viewport.
+
+Release build, 74 rules, 56 native hooks, zero-capability scan, game Mono
+fixture and frozen QuickSL peer protocol passed. Installed with the game closed;
+DLL and manifest match, 121 player files unchanged.
+Receipt: `out/deploy-20261201-174614/deployment.json`.
+Package: `out/ShiftToolbox-1.0.9.zip`.
+Review and live test checklist: `../Signboard/2026-12-01-shift-toolbox-1.0.9.md`.
+Chinese Workshop copy and photo placement are in `../Signboard`; final assets
+are in `../工坊素材/工坊成品`. Nothing has been uploaded.
+
+## 1.0.8 development
+
+2026-12-01, 1.0.8: The Long Night compatibility uses the public
+`ModHelper.GetCurrentAfterhourLocationId()` to cover destination selection, combat,
+results and return confirmation while `nightrun.run` is current. Only a visible
+standalone Toolbox window is temporarily hidden; after returning, the same live
+window resumes without reopening a panel that was already closed. Panel open
+requests and capture/search input are suppressed while away. QuickSL 1.0.2 owns
+the shared window's visibility; the Toolbox leaves that window under its control.
+
+Release build, 72 rules, 55 native hooks, zero-capability loader scan, game Mono
+fixture and frozen QuickSL 1.0.2 protocol passed on the local 0.46D install.
+The fixture checks the real location API and open-request gate without Unity UI.
+Deployed with the game closed; DLL and manifest match the package, 121 player files
+unchanged, no settings migration. Receipt: `out/deploy-20261201-144750/deployment.json`.
+Local package: `out/ShiftToolbox-1.0.8.zip`. Review and pending live checks:
+`../Signboard/2026-12-01-shift-toolbox-long-night.md`.
+
+## 1.0.7 development
+
+2026-12-01, 1.0.7: restored the QuickSL-style blue text and whole-banner click
+target. The details page links to settings, and F8 settings can reopen the brief.
+The content revision stays the same so previously acknowledged copies do not repeat.
+Keep pinned PixelWindows out of native re-adoption, restore them to a real window
+parent, and only destroy an empty pin root. Refresh the trading tablet's native drag
+canvas on reparent. Focus loss/pause cancels Toolbox's pending pointer/keyboard
+input. The Steam overlay symptom has no confirmed cause; live checks for banner
+hit targets, scaled tablet drag, unpin, and closing the overlay remain open.
+
+Conflict Scanner 1.7.0 labels shared `GameItem.CanTarget` hooks as “item prices
+& shapes.” Thermo Cellar 1.6.7 handles metal/electronics on the stock wine rack;
+Toolbox handles VBE brewing ingredients on different targets and does not patch
+native price or shape methods. Details and live checks:
+`../Signboard/2026-12-01-shift-toolbox-window-followup.md`.
+
+Release build, 72 rules, 55 native hooks, zero-capability loader scan, game Mono
+fixture and frozen QuickSL protocol passed. Deployed with the game closed; DLL
+and manifest match, 121 player files unchanged, no settings migration. Receipt:
+`out/deploy-20261201-143348/deployment.json`. Local package:
+`out/ShiftToolbox-1.0.7.zip`. Workshop captures are in `../工坊素材`.
+
+## 1.0.6 development
+
+2026-12-01, 1.0.6: replaced the old split announcement with a short guide to
+appraisal, dialogue, item details, chemistry, machines and windows. A fresh
+brief is announced when the shop is ready, including with split QuickSL; the
+existing banner stack and acknowledgement timing are reused. The brief has a
+direct settings button, and the settings page can reopen it. Acknowledgement
+tracks the content revision in the existing scoped key. Bump the revision when
+publishing a new brief so a patch with the same text does not repeat it.
+
+Release build, 72 rules, 54 native hooks, zero-capability loader scan, game Mono
+fixture and frozen QuickSL protocol passed. Deployed with the game closed;
+installed DLL and manifest match the build, 118 player files unchanged, no
+settings migration. Receipt: `out/deploy-20261201-081037/deployment.json`.
+Local package: `out/ShiftToolbox-1.0.6.zip`. In-game banner layout and settings
+navigation still need acceptance, standalone and with split QuickSL.
+
+Workshop Chinese BBCode draft and art plan are in Signboard:
+`2026-12-01-shift-toolbox-workshop-zh.txt` and `2026-12-01-shift-toolbox-workshop-art.md`.
+The English Workshop copy follows approval of the Chinese draft. No upload yet.
+
+## Earlier development
+
 2026-11-28, 1.0.5 tooltip review follow-up: Item Details (`item_details`) suppresses
 water and wine annotations and duplicate power warnings on normal hover for a
 working hydroponic machine whose native power status is insufficient. Current
@@ -216,7 +458,7 @@ Rules 63, native contracts 54 hooks, standalone/joint Mono fixtures passed; no l
 UI acceptance this round. Handoff: research/2026-11-27-window-settings-handoff.md.
 
 Independent repository split from QuickSL 0.9.9 (5726538). Author: 米德.
-Mod ID: shift.toolbox. Version: 1.0.5. Runtime: game Mono / IMod / Harmony.
+Mod ID: shift.toolbox. Version: 1.0.10. Runtime: game Mono / IMod / Harmony.
 
 Do not reference QuickSL DLL or static layouts. This mod must run alone. Integration
 uses LoadedMod.Instance as IServiceProvider and a versioned dictionary of delegates.
@@ -301,6 +543,13 @@ conflicts unbound. Manually colliding persisted XML is not auto-migrated.
 Use `scripts/Build.ps1`, `scripts/Test.ps1`, `scripts/Deploy.ps1` with `-GameDir` or
 `PROBABLY_STOLEN_FULL_DIR`. Optional `Test.ps1 -QuickSLDll <path>` validates both
 assemblies' delegates without a hard project dependency.
+
+`Test.ps1 -WorkshopRoot <path>` (or `SHIFT_BLEND_WORKSHOP`) points to
+the Steam Workshop content folder, which must contain the five reviewed
+`<workshopId>/<mod>.dll` paths listed in the script. Otherwise `Test.ps1`
+auto-detects `steamapps/workshop/content/4348910` next to the game's library
+and reports a skip if the fixture is unavailable. `out/blend-followup`
+contains decompiled reference material, not an input directory.
 
 - Package: `scripts/Package.ps1` builds `out/ShiftToolbox-<version>.zip` from the
   built DLL, the tracked manifest and `LICENSE`, so every distributed package

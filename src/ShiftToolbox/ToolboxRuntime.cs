@@ -30,15 +30,29 @@ namespace ShiftToolbox
             try { Clear(); }
             finally { if (_root != null) Destroy(_root); _root = null; }
         }
+        private void OnApplicationFocus(bool focused)
+        {
+            if (!focused) CancelInput();
+        }
+        private void OnApplicationPause(bool paused)
+        {
+            if (paused) CancelInput();
+        }
+        private static void CancelInput()
+        {
+            NativeWindowGestures.CancelInput();
+            ToolboxPanel.CancelInput();
+            ForcedItemTooltip.Clear();
+        }
         private void Update()
         {
             if (!Plugin.Enabled) return;
             try
             {
                 ToolboxIntegration.Tick();
+                UpdateNotice.Tick();
                 if (!ToolboxIntegration.Active) return;
                 InspectionLocale.LogState();
-                if (!ToolboxIntegration.Shared) UpdateNotice.Tick();
                 QuickInspectionPatch.Tick();
                 NativeWindowGestures.Tick();
                 PinnedCompositionTooltip.Tick();
@@ -51,7 +65,7 @@ namespace ShiftToolbox
         {
             if (!Plugin.Enabled || !ToolboxIntegration.Active) return;
             NativeWindowGestures.LateTick();
-            ForcedItemTooltip.Tick();
+            if (Application.isFocused) ForcedItemTooltip.Tick();
         }
     }
     [HarmonyPatch(typeof(MainMenuUIController), "Awake")]

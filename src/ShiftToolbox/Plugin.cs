@@ -6,7 +6,7 @@ namespace ShiftToolbox
     public sealed class Plugin : IMod, IServiceProvider
     {
         public const string Guid = "shift.toolbox";
-        public const string Version = "1.0.5";
+        public const string Version = "1.0.19";
         internal static Plugin Instance;
         internal static ModManifest Manifest;
         internal static ModLogger LogSource;
@@ -250,7 +250,7 @@ namespace ShiftToolbox
             Config.MigratePanelHotkey();
             CfgKeyPanel = Config.Bind("Panel", "KeyTogglePanel", KeyCode.F8, "Open the toolbox; shared with QuickSL when both use the same panel key.");
             CfgVerboseLog = Config.Bind("Logging", "Verbose", false, "Detailed diagnostics; errors always logged.");
-            CfgUpdateSeen = Config.Bind("Updates", "LastShownVersion", "", "Toolbox notice acknowledged after visible gameplay, not during loading.");
+            CfgUpdateSeen = Config.Bind("Updates", "LastShownVersion", "", "Last acknowledged toolbox brief revision.");
             Hotkeys = new List<HotkeyBinding> {
                 new HotkeyBinding("panel", "显示 / 隐藏工具箱", CfgKeyPanel, KeyCode.F8),
                 new HotkeyBinding("details", "展示物品详细信息", CfgKeyDetails, KeyCode.LeftShift)

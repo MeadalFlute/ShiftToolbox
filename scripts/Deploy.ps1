@@ -7,7 +7,9 @@ if (Get-Process | Where-Object { $_.Path -eq (Join-Path $GameDir 'Probably Stole
 $source = Join-Path $root 'src\ShiftToolbox\bin\Release\Mono\ShiftToolbox.dll'
 $manifest = Join-Path $root 'release\manifest.xml'
 [xml]$packageManifest = Get-Content -LiteralPath $manifest -Raw
-& dotnet run --project (Join-Path $root 'tests\Contracts') -c Release -- $GameDir $source $manifest
+& dotnet build (Join-Path $root 'tests\Contracts') -c Release --nologo
+if ($LASTEXITCODE -ne 0) { throw 'Contract build failed; nothing deployed.' }
+& dotnet (Join-Path $root 'tests\Contracts\bin\Release\net8.0\Contracts.dll') $GameDir $source $manifest
 if ($LASTEXITCODE -ne 0) { throw 'Contract/permission scan failed; nothing deployed.' }
 $target = Join-Path $GameDir 'Mods\ShiftToolbox'
 $backup = Join-Path $root ('out\deploy-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))

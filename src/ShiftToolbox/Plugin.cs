@@ -6,7 +6,10 @@ namespace ShiftToolbox
     public sealed class Plugin : IMod, IServiceProvider
     {
         public const string Guid = "shift.toolbox";
-        public const string Version = "1.0.19";
+        public const string Version = "1.0.25";
+        internal static bool AutoBlendSupported { get; private set; }
+        internal static bool NativeAutoBlendPresent { get; private set; }
+        internal static bool ProportionalPurifier { get; private set; }
         internal static Plugin Instance;
         internal static ModManifest Manifest;
         internal static ModLogger LogSource;
@@ -161,6 +164,10 @@ namespace ShiftToolbox
         public void OnEnable()
         {
             Instance = this;
+            string gameVersion = Application.version;
+            AutoBlendSupported = ChemistryRules.ToolboxAutoBlendSupported(gameVersion);
+            NativeAutoBlendPresent = typeof(MachineBlender).GetMethod("IsAutoBlendOn", new[] { typeof(GameItem) })?.IsStatic == true;
+            ProportionalPurifier = ChemistryRules.UsesProportionalPurifier(gameVersion);
             LogSource = new ModLogger();
             if (Manifest != null) ModLogger.Log = new ModLog(Manifest);
             Config = new ModConfig();
@@ -262,7 +269,8 @@ namespace ShiftToolbox
             NativeToolboxSettings.Register();
             ToolboxRuntime.Ensure();
             ToolboxIntegration.Tick();
-            EventLog.Write("[Session] Shift Toolbox " + Version + " independent; legacy configuration imported read-only");
+            EventLog.Write("[Session] Shift Toolbox " + Version + " game=" + gameVersion
+                + " autoBlendSupported=" + AutoBlendSupported + "; legacy configuration imported read-only");
         }
         public void OnDisable()
         {

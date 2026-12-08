@@ -175,7 +175,7 @@ namespace ShiftToolbox
             int purity = total > 0 && water >= 0 ? (int)(parts[water] * 10000L / total) : 0;
             double multiplier = Math.Max(0, MachinePurifier.GetDirtBonus(purity) + Performance(machine) / 100d) * 1.25;
             long budget = (long)((Math.Min(total, 10000000) * 3 / 1000 + 25000) * multiplier);
-            var result = FacilityProjection.Purify(parts, water, cap, budget, priorities);
+            var result = FacilityProjection.Purify(parts, water, cap, budget, priorities, Plugin.ProportionalPurifier);
             if (!FacilityProjection.HasRemoval(parts, result))
             {
                 Warning(b, T("净水完成，需换水", "Purification complete; replace water"));

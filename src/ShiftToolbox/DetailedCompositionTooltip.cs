@@ -113,7 +113,7 @@ namespace ShiftToolbox
 
         internal static void AddDetailsHint(RichTextBuilder builder, GameItem item)
         {
-            if (!Plugin.ItemDetailsEnabled || !Plugin.TooltipChangesEnabled) return;
+            if (TooltipCompatibility.BetterTooltips || !Plugin.ItemDetailsEnabled || !Plugin.TooltipChangesEnabled) return;
             var key = Plugin.CfgKeyDetails?.Value ?? KeyCode.LeftShift;
             if (ShiftHeld || key == KeyCode.None || !InspectionLocale.AnnotationsReady) return;
             bool available = item?.identifier == "faucet"

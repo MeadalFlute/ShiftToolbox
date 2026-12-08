@@ -24,5 +24,12 @@ internal static class TooltipCompatibilityTests
                 check(TooltipCompatibilityRules.Force(held, dragging, equipped, mouse) == (held && (dragging || equipped || mouse)));
             }
         });
+        test("Better Item Tooltips leaves held details available only with an equipped tool", () =>
+        {
+            check(TooltipCompatibilityRules.HeldDetails(true, false, false));
+            check(!TooltipCompatibilityRules.HeldDetails(true, true, false));
+            check(TooltipCompatibilityRules.HeldDetails(true, true, true));
+            check(!TooltipCompatibilityRules.HeldDetails(false, true, true));
+        });
     }
 }

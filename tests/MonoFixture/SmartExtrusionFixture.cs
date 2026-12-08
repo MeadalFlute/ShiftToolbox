@@ -54,6 +54,14 @@ public static partial class OfflineMonoFixture
         legacy.GetType().GetField("childElements", All).SetValue(legacy, elements);
         window.GetType().GetProperty("childElement", All).SetValue(window, legacy);
         if (!Accept(container) || Accept(unrelated)) throw new Exception("Legacy native finisher container identity failed.");
+        // Invoking the native rule initializes Unity localization; verify the binding offline.
+        var recipeType = game.GetType("ChemFinisherRecipe", true);
+        var cache = automation.GetField("NativeExtrusionPurity", All).GetValue(null);
+        var bound = (Delegate)cache.GetType().GetProperty("Value").GetValue(cache);
+        var native = recipeType.GetMethod("IsMixPureEnough", All, null, new[] { itemType }, null);
+        if (!Equals(bound?.Method, native))
+            throw new Exception("Smart extrusion should bind the native purity rule only when available.");
+        Console.WriteLine("PASS smart extrusion native purity check binding");
         Console.WriteLine("PASS actual game Mono smart extrusion admission: native MachineryPanelRow module=0/container=1/output=2, original parent identity, legacy GridPixelElement path, unrelated/null slot and other machine rejected. No Unity UI or production callback invoked.");
     }
 }

@@ -5,6 +5,17 @@ namespace ShiftToolbox
 {
     internal static class ChemistryRules
     {
+        // Only the supported stable build uses Toolbox auto blend. Leave Beta and
+        // unclassified builds to the game until their blending behavior is known.
+        internal static bool ToolboxAutoBlendSupported(string gameVersion)
+            => string.Equals(gameVersion?.Trim(), "0.46D", StringComparison.OrdinalIgnoreCase);
+
+        internal static bool UsesProportionalPurifier(string gameVersion)
+        {
+            var version = gameVersion?.Trim();
+            return version == "1.0.1" || version?.StartsWith("1.0.1.", StringComparison.Ordinal) == true;
+        }
+
         internal static string Product(string id) => id switch
         {
             "dream_cap_mush" => "dream_cap_extract",
@@ -103,7 +114,7 @@ namespace ShiftToolbox
         }
 
         internal static List<BlendFrame> BlendFrames(int[] contents, int[] input, int loss, int capacity, int water,
-            int presumedPurity, double temperature, bool syncPen)
+            int presumedPurity, double temperature, bool syncPen, bool finalOnly = false)
         {
             if (input.Length != contents.Length || water < 0 || water >= contents.Length
                 || double.IsNaN(temperature) || double.IsInfinity(temperature)) return null;
@@ -148,7 +159,7 @@ namespace ShiftToolbox
                 }
             // An intermediate purity mismatch can clear the strip test and alter feature
             // state, even if the final amount matches. Keep the real callbacks in that case.
-            if ((!syncPen && mismatch && lastPurity == presumedPurity)
+            if ((!syncPen && !finalOnly && mismatch && lastPurity == presumedPurity)
                 || double.IsNaN(temperature) || double.IsInfinity(temperature)) return null;
             if (lastSaved != step) frames.Add(new BlendFrame(result, temperature));
             return frames;

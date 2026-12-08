@@ -3,14 +3,14 @@
   <ID>shift.toolbox</ID>
   <Name>Shift工具箱 | Shift Toolbox</Name>
   <Author>米德</Author>
-  <ModVersion>1.0.19</ModVersion>
+  <ModVersion>1.0.25</ModVersion>
   <Description><![CDATA[从QuickSL独立的辅助功能：快速鉴定、水质与酿酒标注、Shift详情与固定提示、化学辅助、窗口磁吸和置顶。
 单独安装即可使用；同时安装拆分后的QuickSL时，共用功能面板。默认F8，也可从游戏的模组设置打开工具箱。不申请额外权限。
 
 --- English ---
 Utility features separated from QuickSL: appraisal, water/brewing labels, detailed and pinned tooltips, chemistry assistance, window snapping and pinning.
 Works standalone. When installed with the split QuickSL, both share one feature panel. Press F8 or open Shift Toolbox from the game's mod settings. No extra permissions.]]></Description>
-  <GameVersions><Version>0.46D</Version><Version>1.0.0.16</Version></GameVersions>
+  <GameVersions><Version>0.46D</Version><Version>1.0.0.16</Version><Version>1.0.1.2</Version></GameVersions>
   <Assemblies><Assembly>ShiftToolbox.dll</Assembly></Assemblies>
   <Capabilities />
 </Mod>

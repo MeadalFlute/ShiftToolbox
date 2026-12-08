@@ -2,6 +2,31 @@ using ShiftToolbox;
 
 internal static class ChemistryRulesTests
 {
+    internal static void GroupPrefix(Action<bool> check)
+    {
+        string[] ids = { "water", "coffee_mush", "alcohol", "acid" };
+        int[][] inputs =
+        {
+            new[] { 10, 90, 0, 0 }, new[] { 0, 0, 0, 100 },
+            new[] { 20, 80, 0, 0 }, new[] { 30, 70, 0, 0 },
+        };
+        int index = 0;
+        var state = new ChemistryRules.BlendFrame(new int[4], 20);
+        string signature = "";
+        var staged = GroupBlendPrefix.Plan(inputs, ref index, ref state, ref signature,
+            (input, current, locked) =>
+            {
+                var product = ChemistryRules.Signature(ids, input);
+                return (locked == "" || locked == product) && current.Parts.Sum() + input.Sum() <= 300
+                    ? (input, product) : (null, null);
+            },
+            (_, current, input) => ChemistryRules.BlendFrames(current.Parts, input, 0, 300,
+                0, 0, current.Temperature, syncPen: false, finalOnly: true)?[0]);
+        check(staged.SequenceEqual(new[] { inputs[0], inputs[2] }));
+        check(index == 3 && signature == "caffeine");
+        check(state.Parts.SequenceEqual(new[] { 30, 170, 0, 0 }));
+        check(Math.Abs(state.Temperature - 26) < 0.00001);
+    }
     internal static void Run(Action<string, Action> test, Action<bool, string> check)
     {
         test("hydroponic remaining volume uses two decimal places without changing composition tables", () =>
@@ -70,6 +95,22 @@ internal static class ChemistryRulesTests
             check(ChemistryRules.ExtrusionIngredient(names, new[] { 0, 7000, 3001 }) == null, "include all impurities");
             check(ChemistryRules.ExtrusionIngredient(names, new[] { 0, 0 }) == null, "malformed");
             check(ChemistryRules.ExtrusionIngredient(null, null) == null, "missing data");
+        });
+        test("1.0.1 purifier proportions follow native rounding and filter ineligible liquids", () =>
+        {
+            check(ChemistryRules.UsesProportionalPurifier("1.0.1.2")
+                && ChemistryRules.UsesProportionalPurifier("1.0.1"), "new algorithm family");
+            foreach (var version in new[] { "0.46D", "1.0.0.16", "1.0.10", null })
+                check(!ChemistryRules.UsesProportionalPurifier(version), "outside 1.0.1");
+            int[] original = { 1000, 500, 50 };
+            var result = FacilityProjection.Purify(original, 0, 10000, 400,
+                new[] { int.MaxValue, 1000000, 0 }, proportional: true);
+            check(result.SequenceEqual(new[] { 1400, 136, 14 }), "ignore legacy priorities");
+            check(original.SequenceEqual(new[] { 1000, 500, 50 }), "source unchanged");
+            var tie = FacilityProjection.Purify(new[] { 100, 4, 4, 4, 90 }, 0, 10000, 2,
+                new[] { int.MaxValue, 0, 0, 0, int.MaxValue }, proportional: true);
+            check(tie.SequenceEqual(new[] { 102, 3, 3, 4, 90 }),
+                "re-evaluate largest after each unit, use registry order on ties, preserve ineligible");
         });
         test("purifier completion follows actual forecast removal including zero budget", () =>
         {

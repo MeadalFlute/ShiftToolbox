@@ -11,6 +11,7 @@ namespace ShiftToolbox
     internal static class ChemistryAutomation
     {
         private static readonly HashSet<GameItem> Pending = new();
+        private static readonly HashSet<GameItem> GroupTails = new();
         private static readonly BlendBatchPlan<GameItem> GroupPlan = new();
         private static int _placements, _groups;
         private static bool _running, _extracting;
@@ -21,14 +22,19 @@ namespace ShiftToolbox
         private static BlendReads _blendReads;
         private static string _fastBlendBlocker;
         private static long _groupStarted, _groupDirectTicks, _groupNativeTicks;
-        private static int _groupBlended, _groupDirect, _groupPen, _groupDirectCommits, _groupFirstCommit, _groupLargestCommit;
+        private static int _groupBlended, _groupDirect, _groupDirectCommits, _groupFirstCommit, _groupLargestCommit;
+        private static int _groupNative, _groupNativeTails;
         // Reviewed Workshop build: these three patches do nothing to ordinary
         // ingredients/bottles. A changed assembly or any other hook falls back.
         private static readonly Guid ReviewedChemistryExtension = new("5c2d9948-15f2-4470-b46c-532bf7c00c2c");
         private static readonly Guid ReviewedTankVisualizer = new("a6376a9f-1c83-4a0c-be66-b47fc1622730");
         private static readonly Guid ReviewedPen = new("a0bc24a9-aff0-4950-8a19-a4f74c98fade");
         private static readonly Guid ReviewedMachineBadges = new("8f30a99b-adb7-4942-847a-d64c9db30e47");
-        private static readonly Guid ReviewedBillboards = new("28cc8158-ece9-42e5-bbcb-29a4eb8fa7d2");
+        private static readonly HashSet<Guid> ReviewedBillboards = new()
+        {
+            new("28cc8158-ece9-42e5-bbcb-29a4eb8fa7d2"), // 1.0.54
+            new("99c3eb10-19f6-463f-b234-f599ad02ac20"), // 1.0.63
+        };
         private const string PenLabelPatch = "PenLabelerAssist.PatchWaterLabelSync";
         private const string BadgeReadPrefix = "MachineStatusBadges.ReadGuard.Prefix";
         private const string BillboardSnapshotPrefix = "PawnshopBillboards.HangingItemSnapshotHook.Prefix";
@@ -48,41 +54,50 @@ namespace ShiftToolbox
             && !ToolboxIntegration.Busy
             && !ToolboxIntegration.Loading && !SaveManager.IsDecoding
             && !CurrentConverterHelper.isNightCycle && Plugin.Store() != null;
-        private static bool AutoBlend => Available && Plugin.CfgAutoBlend?.Value == true;
+        private static bool AutoBlend => Plugin.AutoBlendSupported && Available && Plugin.CfgAutoBlend?.Value == true;
         private static bool PlayerMoving => _placements > 0
             || ItemMouseDragHandler.current?.IsDraggingItem == true
             || ItemMultiSelectHandler.current?.IsGroupDragging == true;
 
         internal static void BeginPlacement(bool group)
         {
+            if (!Plugin.AutoBlendSupported) return;
             if (_placements == 0) { _fastBlendHooks = null; _fastBlendBlocker = null; }
             _placements++;
             if (!group) return;
             if (_groups++ == 0)
             {
                 GroupPlan.Clear();
+                GroupTails.Clear();
                 _groupStarted = Stopwatch.GetTimestamp();
-                _groupBlended = _groupDirect = _groupPen = _groupDirectCommits = _groupFirstCommit = _groupLargestCommit = 0;
+                _groupBlended = _groupDirect = _groupDirectCommits = _groupFirstCommit = _groupLargestCommit = 0;
                 _groupDirectTicks = _groupNativeTicks = 0;
+                _groupNative = _groupNativeTails = 0;
                 GroupFallbacks.Clear();
                 GroupCommitEndReasons.Clear();
             }
         }
         internal static void EndPlacement(bool group, bool success)
         {
+            if (!Plugin.AutoBlendSupported) return;
             _placements = Math.Max(0, _placements - 1);
-            if (!success) Pending.Clear();
-            else if (_placements == 0) Drain("placement-end");
+            if (!success) { Pending.Clear(); GroupTails.Clear(); }
+            else if (_placements == 0)
+            {
+                Pending.UnionWith(GroupTails);
+                GroupTails.Clear();
+                Drain("placement-end");
+            }
             if (group) _groups = Math.Max(0, _groups - 1);
             if (_groups != 0) return;
             GroupPlan.Clear();
-            if (group && _groupBlended > 0)
+            if (group && (_groupBlended > 0 || _groupNative > 0))
             {
                 long groupTicks = Stopwatch.GetTimestamp() - _groupStarted;
                 double elapsed = Milliseconds(groupTicks);
                 if (EventLog.Verbose || elapsed >= 100 || _groupBlended >= 8)
                     EventLog.Write($"[Chemistry] AUTO BLEND group items={_groupBlended} direct={_groupDirect}"
-                        + $" penCompatible={_groupPen} directCommits={_groupDirectCommits}"
+                        + $" native={_groupNative} nativeTails={_groupNativeTails} directCommits={_groupDirectCommits}"
                         + $" firstCommit={_groupFirstCommit} largestCommit={_groupLargestCommit}"
                         + $" elapsedMs={elapsed:F1} directMs={Milliseconds(_groupDirectTicks):F1}"
                         + $" nativeMs={Milliseconds(_groupNativeTicks):F1}"
@@ -91,7 +106,7 @@ namespace ShiftToolbox
                         + " commitEndReasons=" + string.Join(", ", GroupCommitEndReasons.Select(pair => pair.Key + ":" + pair.Value)));
             }
         }
-        internal static void Reset() { Pending.Clear(); GroupPlan.Clear(); _fastBlendHooks = null; HydroponicWorkWatch.Reset(); }
+        internal static void Reset() { Pending.Clear(); GroupTails.Clear(); GroupPlan.Clear(); _fastBlendHooks = null; HydroponicWorkWatch.Reset(); }
 
         private static GameItem Blender(GameGridInventory grid)
         {
@@ -108,6 +123,18 @@ namespace ShiftToolbox
             => machine?.identifier == "chem_finisher" && slot != null
                 && ReferenceEquals(MachineHelper.GetBodyStorage(machine, 1), slot);
 
+        // This recipe check was added in 1.0.1; older game builds keep the toolbox's own threshold.
+        private static readonly Lazy<Func<ChemFinisherRecipe, GameItem, bool>> NativeExtrusionPurity =
+            new(() =>
+            {
+                var method = AccessTools.DeclaredMethod(typeof(ChemFinisherRecipe), "IsMixPureEnough", new[] { typeof(GameItem) });
+                return method == null ? null : (Func<ChemFinisherRecipe, GameItem, bool>)
+                    Delegate.CreateDelegate(typeof(Func<ChemFinisherRecipe, GameItem, bool>), method);
+            });
+
+        internal static bool MeetsExtrusionPurity(ChemFinisherRecipe recipe, GameItem item)
+            => NativeExtrusionPurity.Value?.Invoke(recipe, item) ?? true;
+
         internal static void ExtrusionAdded(GameSlotInventory slot, GameItem item, bool accepted)
         {
             if (!accepted || !Available || Plugin.CfgSmartExtrusion?.Value != true || item == null) return;
@@ -123,7 +150,8 @@ namespace ShiftToolbox
                 string product = null;
                 foreach (var recipe in ChemFinisherRecipe.chemFinisherRecipes)
                 {
-                    if (recipe == null || recipe.activeIngredientId != ingredient || string.IsNullOrEmpty(recipe.identifier)) continue;
+                    if (recipe == null || recipe.activeIngredientId != ingredient || string.IsNullOrEmpty(recipe.identifier)
+                        || !MeetsExtrusionPurity(recipe, item)) continue;
                     if (product != null) return; // Ambiguous extension recipes remain a manual choice.
                     product = recipe.identifier;
                 }
@@ -216,7 +244,11 @@ namespace ShiftToolbox
                 var partTags = Liquid.Liquids.Select(liquid => liquid.currentPart).ToArray();
                 foreach (var machine in machines)
                 {
-                    try { BlendMachine(machine, ids, partTags, cause); }
+                    try
+                    {
+                        if (_groups > 0) BlendGroupMachine(machine, ids, partTags, cause == "accept-boundary");
+                        else BlendMachine(machine, ids, partTags);
+                    }
                     catch (Exception e) { Warn("blend-machine", e); }
                 }
             }
@@ -224,83 +256,195 @@ namespace ShiftToolbox
             finally { _running = false; }
         }
 
-        private static void BlendMachine(GameItem machine, string[] ids, string[] partTags, string cause)
+        // Admission between native transfers sees the published contents plus one
+        // real resident. Keep that resident in the grid until the group finishes.
+        private static void BlendGroupMachine(GameItem machine, string[] ids, string[] partTags, bool holdTail)
         {
-        var grid = MachineHelper.GetBodyStorage(machine, 1) as GameGridInventory;
-        var bottle = Bottle(machine);
-        if (grid == null || bottle == null || !GeneralHelper.IsItemOwned(machine)
-            || !GeneralHelper.IsItemOwned(bottle) || !BlendBottleAvailable(bottle)) return;
-        string signature = ChemistryRules.Signature(ids, ChemistryData.Parts(bottle));
-        bool played = false;
-        int loss = MachineBlender.GetLoss(machine);
-        var items = grid.childItems;
-        for (int index = 0; index < items.Count; index++)
-        {
-            var item = items[index];
-            var contents = ChemistryData.Parts(bottle);
-            int capacity = ChemistryData.Capacity(bottle);
-            if (!CanAutoBlend(item, grid, ids, contents, signature, loss, capacity,
-                    out var input, out string product, out long output)) continue;
-            signature = product;
-            if (!played) { AudioManager.Instance?.Play2("blender"); played = true; }
-            long started = Stopwatch.GetTimestamp();
-            var frames = PlanDirectBlend(item, bottle, ids, partTags, input, contents, capacity, loss, out string fallback);
-            int end = index + 1;
-            string split = cause;
-            if (frames != null)
+            GroupTails.Remove(machine);
+            var grid = MachineHelper.GetBodyStorage(machine, 1) as GameGridInventory;
+            var bottle = Bottle(machine);
+            if (grid == null || !BlendBottleAvailable(bottle) || !GeneralHelper.IsItemOwned(machine)
+                || !GeneralHelper.IsItemOwned(bottle)) return;
+
+            var items = grid.childItems;
+            int loss = MachineBlender.GetLoss(machine), water = Array.IndexOf(ids, "water");
+            bool played = false;
+            int index = 0;
+            while (index < items.Count)
             {
-                int water = Array.IndexOf(ids, "water");
-                int presumed = bottle.FindItemFeatureByCategory("CATEGORY_WATER_PURITY")?.customIntValue1 ?? 0;
-                var batch = _reviewedPenLabelHook ? new ChemistryRules.PenBlendBatch(water) : null;
-                batch?.Add(frames);
-                while (end < items.Count)
+                long started = Stopwatch.GetTimestamp();
+                var original = ChemistryData.Parts(bottle);
+                int capacity = ChemistryData.Capacity(bottle);
+                string signature = ChemistryRules.Signature(ids, original);
+                double temperature = ChemistryData.Tag(bottle, BlendTemperatureTag)?.GetDouble() ?? 0;
+                bool directBottle = CanWriteGroupBlend(bottle, original, partTags, capacity, temperature);
+                var state = new ChemistryRules.BlendFrame(original, temperature);
+                var staged = GroupBlendPrefix.Plan(items, ref index, ref state, ref signature,
+                    (item, current, productLock) => CanAutoBlend(item, grid, ids, current.Parts, productLock,
+                        loss, capacity, out var input, out string product, out _) ? (input, product) : (null, null),
+                    (item, current, input) =>
+                    {
+                        var frames = directBottle && OrdinaryBlendInput(item)
+                            ? ChemistryRules.BlendFrames(current.Parts, input, loss, capacity, water,
+                                0, current.Temperature, syncPen: false, finalOnly: true) : null;
+                        return frames == null ? (ChemistryRules.BlendFrame?)null : frames[0];
+                    });
+                if (staged.Count > 0)
                 {
-                    var next = items[end];
-                    var current = frames[frames.Count - 1];
-                    if (!CanAutoBlend(next, grid, ids, current.Parts, signature, loss, capacity,
-                            out var nextInput, out _, out _)) { split = "next-admission"; break; }
-                    if (!OrdinaryBlendInput(next)) { split = "next-special-recipe"; break; }
-                    if (!BlendInputReadsAgree(next, nextInput, partTags)) { split = "next-tag-read"; break; }
-                    var nextFrames = ChemistryRules.BlendFrames(current.Parts, nextInput, loss, capacity,
-                        water, presumed, current.Temperature, _reviewedPenLabelHook);
-                    if (nextFrames == null) { split = "next-frame-plan"; break; }
-                    // Vanilla can leave a mismatch's real condition in place even
-                    // after purity returns to the printed value. Keep that boundary.
-                    if (batch == null && BlendPurity(current.Parts, water) != presumed
-                        && BlendPurity(nextFrames[0].Parts, water) == presumed) { split = "purity-return"; break; }
-                    frames = nextFrames;
-                    batch?.Add(frames);
-                    end++;
+                    if (!played) { AudioManager.Instance?.Play2("blender"); played = true; }
+                    bool written = WriteGroupBlend(bottle, original, state, partTags, bottle.SyncModifiedState);
+                    if (written)
+                    {
+                        foreach (var item in staged) item.Destroy();
+                        _groupBlended += staged.Count;
+                        _groupDirect += staged.Count;
+                        if (_groupDirectCommits++ == 0) _groupFirstCommit = staged.Count;
+                        _groupLargestCommit = Math.Max(_groupLargestCommit, staged.Count);
+                        Count(GroupCommitEndReasons, holdTail ? "accept-boundary" : "placement-end");
+                    }
+                    _groupDirectTicks += Stopwatch.GetTimestamp() - started;
+                    if (!written)
+                    {
+                        // Nothing was consumed. Re-read live state before each native
+                        // fallback; keep the same reserved tail.
+                        foreach (var item in staged)
+                        {
+                            var contents = ChemistryData.Parts(bottle);
+                            if (CanAutoBlend(item, grid, ids, contents, ChemistryRules.Signature(ids, contents),
+                                loss, ChemistryData.Capacity(bottle), out _, out _, out _))
+                                NativeGroupBlend(item, bottle, loss, false, "direct write rejected");
+                        }
+                    }
+                    continue; // Recheck the next candidate against the committed bottle.
                 }
-                if (batch != null) frames = batch.Finish();
+                _groupDirectTicks += Stopwatch.GetTimestamp() - started;
+                if (index >= items.Count) break;
+
+                var candidate = items[index++];
+                bool last = true;
+                for (int i = index; i < items.Count && last; i++)
+                    last = !CanAutoBlend(items[i], grid, ids, original, signature, loss, capacity, out _, out _, out _);
+                if (last && holdTail) { GroupTails.Add(machine); break; }
+                if (!played) { AudioManager.Instance?.Play2("blender"); played = true; }
+                NativeGroupBlend(candidate, bottle, loss, last, last ? null : "direct plan stopped before native input");
             }
-            bool direct = frames != null && CommitDirectBlend(bottle, contents, frames, items, index, end,
-                capacity, Array.IndexOf(ids, "water"), partTags, out fallback);
-            int countBlended = direct ? end - index : 1;
-            if (direct) index = end - 1;
-            long checkedAt = Stopwatch.GetTimestamp();
-            if (!direct) ChemicalHelper.BlendInto(item, bottle, loss);
-            if (_groups > 0)
-            {
-                _groupBlended += countBlended;
-                _groupDirectTicks += checkedAt - started;
-                if (direct)
-                {
-                    _groupDirect += countBlended;
-                    if (_groupDirectCommits++ == 0) _groupFirstCommit = countBlended;
-                    _groupLargestCommit = Math.Max(_groupLargestCommit, countBlended);
-                    Count(GroupCommitEndReasons, split);
-                    if (_reviewedPenLabelHook) _groupPen += countBlended;
-                }
-                else
-                {
-                    _groupNativeTicks += Stopwatch.GetTimestamp() - checkedAt;
-                    Count(GroupFallbacks, fallback);
-                }
-            }
-            else EventLog.Debug("[Chemistry] AUTO BLEND machine=" + machine.uniqueId + " product=" + product
-                + " ul=" + output + " direct=" + direct + " fallback=" + fallback);
         }
+
+        private static void NativeGroupBlend(GameItem item, GameItem bottle, int loss, bool tail, string fallback)
+        {
+            long started = Stopwatch.GetTimestamp();
+            ChemicalHelper.BlendInto(item, bottle, loss);
+            _groupNativeTicks += Stopwatch.GetTimestamp() - started;
+            _groupNative++;
+            if (tail) _groupNativeTails++;
+            else Count(GroupFallbacks, fallback);
+            if (item.parentInventory == null) _groupBlended++;
+        }
+
+        private static bool CanWriteGroupBlend(GameItem bottle, int[] contents, string[] partTags, int capacity, double temperature)
+        {
+            if (bottle.identifier == "vce_meat_cells" || !bottle.IsTag("LIQUID_CONTAINER_TAG")
+                || bottle.IsTag("WINE_CONTAINER_TAG") || bottle.IsTag("HEATING_TAG")
+                || GraphUtils.FindChildrenType<GameItem>(bottle).Count != 0
+                || (Raw(bottle, BlendTemperatureTag)?.GetDouble() ?? 0) != temperature
+                || Raw(bottle, BlendCapacityTag)?.GetInt() != capacity) return false;
+            for (int i = 0; i < contents.Length; i++)
+                if ((Raw(bottle, partTags[i])?.GetInt() ?? 0) != contents[i]) return false;
+            return true;
+        }
+
+        private static bool WriteGroupBlend(GameItem bottle, int[] before, ChemistryRules.BlendFrame after, string[] partTags,
+            Action sync)
+        {
+            var originals = new Dictionary<string, TagState>(StringComparer.Ordinal);
+            void Write(string key, Action<TagState> assign)
+            {
+                originals.Add(key, Raw(bottle, key)?.Clone());
+                bottle.ModifyTag(key, assign, skipValidate: true);
+            }
+            try
+            {
+                Write(BlendTemperatureTag, tag => tag.Enable().SetDouble(after.Temperature));
+                for (int i = 0; i < before.Length; i++)
+                {
+                    int amount = after.Parts[i];
+                    if (amount != before[i]) Write(partTags[i], tag => tag.Enable().SetInt(amount));
+                }
+                // Publish liquid tags for admission on the next native transfer.
+                // The native tail must survive to refresh shape, water features and sprite.
+                // If placement aborts or removes it, the next native update refreshes the view.
+                sync();
+                if (ChemistryData.Tag(bottle, BlendTemperatureTag)?.GetDouble() == after.Temperature)
+                {
+                    bool matches = true;
+                    for (int i = 0; i < partTags.Length && matches; i++)
+                        matches = ChemistryData.Int(bottle, partTags[i]) == after.Parts[i];
+                    if (matches) return true;
+                }
+            }
+            catch (Exception e) { Warn("group-blend-write", e); }
+            foreach (var entry in originals)
+                if (entry.Value == null) bottle.state.dict.Remove(entry.Key);
+                else bottle.state.GetTag(entry.Key).Set(entry.Value).SetEnabled(entry.Value.valueEnabled);
+            if (originals.Count > 0) sync();
+            return false;
+        }
+
+        private static void BlendMachine(GameItem machine, string[] ids, string[] partTags)
+        {
+            var grid = MachineHelper.GetBodyStorage(machine, 1) as GameGridInventory;
+            var bottle = Bottle(machine);
+            if (grid == null || bottle == null || !GeneralHelper.IsItemOwned(machine)
+                || !GeneralHelper.IsItemOwned(bottle) || !BlendBottleAvailable(bottle)) return;
+            string signature = ChemistryRules.Signature(ids, ChemistryData.Parts(bottle));
+            bool played = false;
+            int loss = MachineBlender.GetLoss(machine);
+            var items = grid.childItems;
+            for (int index = 0; index < items.Count; index++)
+            {
+                var item = items[index];
+                var contents = ChemistryData.Parts(bottle);
+                int capacity = ChemistryData.Capacity(bottle);
+                if (!CanAutoBlend(item, grid, ids, contents, signature, loss, capacity,
+                        out var input, out string product, out long output)) continue;
+                signature = product;
+                if (!played) { AudioManager.Instance?.Play2("blender"); played = true; }
+                var frames = PlanDirectBlend(item, bottle, ids, partTags, input, contents, capacity, loss, out string fallback);
+                int end = index + 1;
+                if (frames != null)
+                {
+                    int water = Array.IndexOf(ids, "water");
+                    int presumed = bottle.FindItemFeatureByCategory("CATEGORY_WATER_PURITY")?.customIntValue1 ?? 0;
+                    var batch = _reviewedPenLabelHook ? new ChemistryRules.PenBlendBatch(water) : null;
+                    batch?.Add(frames);
+                    while (end < items.Count)
+                    {
+                        var next = items[end];
+                        var current = frames[frames.Count - 1];
+                        if (!CanAutoBlend(next, grid, ids, current.Parts, signature, loss, capacity,
+                                out var nextInput, out _, out _)) break;
+                        if (!OrdinaryBlendInput(next)) break;
+                        if (!BlendInputReadsAgree(next, nextInput, partTags)) break;
+                        var nextFrames = ChemistryRules.BlendFrames(current.Parts, nextInput, loss, capacity,
+                            water, presumed, current.Temperature, _reviewedPenLabelHook);
+                        if (nextFrames == null) break;
+                        // Vanilla can leave a mismatch's real condition in place even
+                        // after purity returns to the printed value. Keep that boundary.
+                        if (batch == null && BlendPurity(current.Parts, water) != presumed
+                            && BlendPurity(nextFrames[0].Parts, water) == presumed) break;
+                        frames = nextFrames;
+                        batch?.Add(frames);
+                        end++;
+                    }
+                    if (batch != null) frames = batch.Finish();
+                }
+                bool direct = frames != null && CommitDirectBlend(bottle, contents, frames, items, index, end,
+                    capacity, Array.IndexOf(ids, "water"), partTags, out fallback);
+                if (direct) index = end - 1;
+                if (!direct) ChemicalHelper.BlendInto(item, bottle, loss);
+                EventLog.Debug("[Chemistry] AUTO BLEND machine=" + machine.uniqueId + " product=" + product
+                    + " ul=" + output + " direct=" + direct + " fallback=" + fallback);
+            }
         }
 
         private static bool CanAutoBlend(GameItem item, GameGridInventory grid, string[] ids, int[] contents,
@@ -596,7 +740,7 @@ namespace ShiftToolbox
                     && known.Contains(BadgeReadPrefix) && info.Prefixes.Contains(patch)) continue;
                 // This observer only marks display snapshots stale. Keep calling the
                 // patched sync/validation on the committed bottle and any Pen milestones.
-                if (callbackName == BillboardSnapshotPrefix && callback.Module.ModuleVersionId == ReviewedBillboards
+                if (callbackName == BillboardSnapshotPrefix && ReviewedBillboards.Contains(callback.Module.ModuleVersionId)
                     && known.Contains(BillboardSnapshotPrefix) && info.Prefixes.Contains(patch)) continue;
                 if (callback.Module.ModuleVersionId == ReviewedPen && callback.DeclaringType?.FullName == PenLabelPatch
                     && known.Contains(PenLabelPatch))

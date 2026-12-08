@@ -23,7 +23,7 @@ namespace ShiftToolbox
         private TextMeshProUGUI _compatibility;
         private float _layoutWidth = -1;
         private string _compatibilityText, _compatibilityLocale;
-        private bool _compatibilityAdvanced, _compatibilityDetails;
+        private bool _compatibilityAdvanced, _compatibilityDetails, _compatibilityBetter;
         private CustomUIElement _noResults;
         private sealed class SettingRow
         {
@@ -36,9 +36,12 @@ namespace ShiftToolbox
             internal TextMeshProUGUI Text;
             internal float TextInset;
             internal ConfigEntry<bool> Config;
+            internal bool Available = true;
             internal bool ParentsEnabled => Parent == null || (Parent.Config == null || Parent.Config.Value) && Parent.ParentsEnabled;
             internal CanvasGroup Visuals;
-            internal float VisualAlpha => ParentsEnabled ? 1f : .45f;
+            internal bool Editable => Available && ParentsEnabled;
+            internal bool Checked => Available && Config.Value;
+            internal float VisualAlpha => Editable ? 1f : .45f;
             internal string MeasuredText;
             internal float MeasuredWidth = -1, MeasuredSize, MeasuredHeight;
             internal TMP_FontAsset MeasuredFont;
@@ -199,11 +202,12 @@ namespace ShiftToolbox
         private string CompatibilityMessage()
         {
             bool advanced = TooltipCompatibility.AdvancedUi, details = TooltipCompatibility.ItemDetails;
+            bool better = TooltipCompatibility.BetterTooltips;
             string locale = InspectionLocale.Code;
             if (_compatibilityText != null && _compatibilityLocale == locale
-                && _compatibilityAdvanced == advanced && _compatibilityDetails == details) return _compatibilityText;
-            _compatibilityLocale = locale; _compatibilityAdvanced = advanced; _compatibilityDetails = details;
-            return _compatibilityText = advanced
+                && _compatibilityAdvanced == advanced && _compatibilityDetails == details && _compatibilityBetter == better) return _compatibilityText;
+            _compatibilityLocale = locale; _compatibilityAdvanced = advanced; _compatibilityDetails = details; _compatibilityBetter = better;
+            string message = advanced
             ? InspectionLocale.Text("AdvancedUI已启用：工具箱让出常规提示、Shift详情与固定详情。原设置保留，停用对方后恢复。",
                 "AdvancedUI enabled: Toolbox yields regular, held and pinned tooltips. Preferences are retained and resume when it is disabled.")
             : details
@@ -211,6 +215,10 @@ namespace ShiftToolbox
                 "Item Details enabled: Toolbox yields water quality and wine annotations and duplicate hydroponic power warnings. Auto naming, the hold-for-details hint and other machine warnings still depend on the regular tooltip master switch. Preferences are retained.")
             : InspectionLocale.Text("自动避让：AdvancedUI启用时让出提示控制；Item Details启用时让出常规标注。不会改写已保存设置。",
                 "Auto compatibility: yield tooltip control to AdvancedUI and regular annotations to Item Details without changing saved preferences.");
+            if (better && !advanced)
+                message += "\n" + InspectionLocale.Text("物品详情美化已启用：停用常规 Shift 详情和按键提示。装备工具时仍可按 Shift 查看详情。",
+                    "Better Item Tooltips enabled: ordinary Shift details and the hint are disabled. Hold Shift with a tool equipped to view details.");
+            return _compatibilityText = message;
         }
         private void EndCapture(KeyCode? key)
         {
@@ -302,7 +310,15 @@ namespace ShiftToolbox
             NewSetting("显示预期纯度", "Show expected purity", Plugin.CfgCompositionExpected, composition);
             NewSetting("显示评分", "Show grade", Plugin.CfgCompositionGrade, composition);
             NewSetting("容器自动改名", "Container auto naming", Plugin.CfgContainerAutoRename, chemistry);
-            NewSetting("自动搅拌", "Auto blend", Plugin.CfgAutoBlend, chemistry);
+            var autoBlend = NewSetting("自动搅拌", "Auto blend", Plugin.CfgAutoBlend, chemistry, Plugin.AutoBlendSupported);
+            if (!Plugin.AutoBlendSupported)
+            {
+                var autoBlendStatus = Label(Plugin.NativeAutoBlendPresent
+                    ? InspectionLocale.Text("此功能已被官方实现，无需Shift工具箱处理", "The game now handles auto blend; Shift Toolbox is no longer needed.")
+                    : InspectionLocale.Text("工具箱的自动搅拌暂不支持此游戏版本", "Shift Toolbox auto blend is unavailable on this game version."));
+                autoBlendStatus.text.fontSize = 12;
+                Register(autoBlendStatus.Rect, autoBlendStatus.text.text, 18, autoBlend, autoBlendStatus.text);
+            }
             NewSetting("智能挤出", "Smart extrusion", Plugin.CfgSmartExtrusion, chemistry);
             NewSetting("快速萃取", "Rapid extraction", Plugin.CfgAutoExtraction, chemistry);
             NewSetting("快速化学反应", "Rapid chemical reactions", Plugin.CfgRapidReactions, chemistry);
@@ -316,15 +332,21 @@ namespace ShiftToolbox
             NewSetting("独立置顶按钮", "Separate pin button", Plugin.CfgWindowPinButton, pin);
         }
         private CustomUIBuilder Builder() => new(CustomUIManager.Instance, _window, _content);
-        private SettingRow NewSetting(string zh, string en, ConfigEntry<bool> config, SettingRow parent = null)
+        private SettingRow NewSetting(string zh, string en, ConfigEntry<bool> config, SettingRow parent = null, bool available = true)
         {
-            Action<bool> callback = value => { config.Value = value; if (config == Plugin.CfgAutoAppraisal && value) AppraisalPatch.Postfix(InspectionUIManager.Instance); };
+            Action<bool> callback = value =>
+            {
+                if (!available) return;
+                config.Value = value;
+                if (config == Plugin.CfgAutoAppraisal && value) AppraisalPatch.Postfix(InspectionUIManager.Instance);
+            };
             _callbacks.Add(callback);
-            var builder = Builder(); builder.AddToggle(InspectionLocale.Text(zh, en), config.Value, callback, null);
+            var builder = Builder(); builder.AddToggle(InspectionLocale.Text(zh, en), available && config.Value, callback, null);
             Row(builder.Last.Rect);
             if (builder.Last.text != null) { builder.Last.text.fontSize = 13; builder.Last.text.enableWordWrapping = true; }
             var row = Register(builder.Last.Rect, zh + " " + en + " " + config.Key, 32, parent, builder.Last.text, 36);
             row.Config = config;
+            row.Available = available;
             // Selectable only tints its target graphic; fade the label and checked mark together.
             row.Visuals = row.Rect.gameObject.AddComponent<CanvasGroup>();
             RefreshSetting(row, builder.Last.toggle);
@@ -333,8 +355,8 @@ namespace ShiftToolbox
         }
         private static void RefreshSetting(SettingRow row, Toggle toggle)
         {
-            if (toggle.isOn != row.Config.Value) toggle.SetIsOnWithoutNotify(row.Config.Value);
-            bool enabled = row.ParentsEnabled;
+            if (toggle.isOn != row.Checked) toggle.SetIsOnWithoutNotify(row.Checked);
+            bool enabled = row.Editable;
             if (toggle.interactable != enabled) toggle.interactable = enabled;
             float alpha = row.VisualAlpha;
             if (row.Visuals.alpha != alpha) row.Visuals.alpha = alpha;

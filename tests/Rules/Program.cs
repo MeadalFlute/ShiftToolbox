@@ -2,6 +2,15 @@ int passed = 0;
 void Test(string name, Action test) { test(); passed++; Console.WriteLine("PASS " + name); }
 void Check(bool value) { if (!value) throw new Exception("Assertion failed"); }
 ChemistryRulesTests.Run(Test, (value, message) => { if (!value) throw new Exception(message); });
+Test("Toolbox auto blend is available on stable 0.46D and yields on Beta or unknown builds", () =>
+{
+    Check(ShiftToolbox.ChemistryRules.ToolboxAutoBlendSupported("0.46D"));
+    Check(!ShiftToolbox.ChemistryRules.ToolboxAutoBlendSupported("1.0.0.16"));
+    Check(!ShiftToolbox.ChemistryRules.ToolboxAutoBlendSupported("1.0.1.2"));
+    Check(!ShiftToolbox.ChemistryRules.ToolboxAutoBlendSupported(null));
+});
+Test("group blend stages compatible ingredients, skips another product and reserves a native tail",
+    () => ChemistryRulesTests.GroupPrefix(Check));
 CompositionDetailsTests.Run(Test, Check);
 WindowSnapTests.Run(Test, Check);
 SettingsSearchTests.Run(Test, Check);

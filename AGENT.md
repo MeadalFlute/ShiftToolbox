@@ -16,6 +16,83 @@
 
 ## Current development
 
+2026-12-08, 1.0.25: unavailable auto blend stays visible as a dim, unchecked
+toggle without changing the stored preference. Its indented help credits the
+native feature only when the game exposes its auto blend API. The settled
+container audit confirmed that the game's per-tick reaction skip is disabled
+by the existing hooks, but unchanged liquid snapshots can still avoid a
+refresh. No reaction hook changes this round.
+79 rules, 56 hook contracts, zero-capability scan, game Mono and frozen QuickSL
+passed against 1.0.1.2. Unity UI has not been checked in-game.
+Deployed: `out/deploy-20261208-193745/deployment.json`.
+
+## 1.0.24 development
+
+2026-12-08, 1.0.24: the 1.0.1.x purifier forecast follows native proportional
+removal and registry order for rounding ties; older builds keep priority groups.
+Smart extrusion checks the optional native recipe purity rule before resolving
+ambiguity, and keeps the 70% toolbox threshold. Beta disables its settled
+container reaction shortcut while Shift Toolbox's chemistry hooks are present,
+even with rapid reactions off. Keep that limitation in the release notes.
+79 rules, 56 hook contracts, zero-capability scan, game Mono and frozen QuickSL
+passed against 1.0.1.2. No new Unity gameplay or stable executable run.
+Deployed: `out/deploy-20261208-192210/deployment.json`. Review:
+`../Signboard/2026-12-08-shift-toolbox-1.0.24-beta-api-review-followup.md`.
+
+## 1.0.23 development
+
+2026-12-08, 1.0.23: the installed open beta reports 1.0.1.2 and its
+MachineBlender implements native auto blend. Toolbox auto blend now only
+runs on supported stable 0.46D. Beta and unknown versions leave placement
+and blending to the game and show an explanation in settings without
+changing the saved preference. The manifest also declares 1.0.1.2.
+78 rules, 56 hook contracts, game Mono and installed QuickSL peer passed
+against the local beta. No fresh Unity gameplay check or stable executable
+run this round. Deployed: `out/deploy-20261208-185652/deployment.json`.
+Release notes (changes beginning with 1.0.20):
+`../Signboard/2026-12-08-shift-toolbox-release-notes-since-1.0.19.md`.
+
+## 1.0.22 development
+
+2026-12-06, 1.0.22: review follow-up. Test the group prefix planner with
+multiple eligible residents, a mismatched ingredient, and a native tail.
+Group `commitEndReasons` reports only submission timing since 1.0.20.
+The native tail refreshes presentation; if removed or aborted, the next
+native update does so. Live volume, remaining items and label/sprite parity
+are still pending; the 1.0.20 log only proves timing and path selection.
+77 rules, 56 hooks, Workshop metadata, game Mono and frozen QuickSL passed.
+Deployed: `out/deploy-20261206-002653/deployment.json`. Review:
+`../Signboard/2026-12-06-shift-toolbox-1.0.22-review-followup.md`.
+
+## 1.0.21 development
+
+2026-12-05, 1.0.21: accept Pawnshop Billboards 1.0.63 alongside 1.0.54 for
+the single-drop blend audit. The reviewed prefix on SyncModifiedState and
+ValidateShapeState only marks the hanging-tree snapshot dirty. The group
+algorithm is unchanged. 76 rules, 56 hooks, installed Workshop callback
+metadata, game Mono and frozen QuickSL passed. Deployed:
+`out/deploy-20261205-230225/deployment.json`.
+
+1.0.20 live acceptance at 22:58:14: 13 ingredients in 135.8 ms (12 direct,
+1 native tail, no fallback; 1495.7 ms previously for 13 ingredients).
+Both logs show no blend errors for that sample with Billboards 1.0.63
+running. See `../Signboard/2026-12-05-shift-toolbox-1.0.21.md`.
+
+## 1.0.20 development
+
+2026-12-05, 1.0.20: Better Item Tooltips (`amres.sectioned_tooltips`) suppresses
+ordinary held details and the hint, retaining the equipped-tool gesture
+and other existing tooltip rules. Group stirring no longer audits third-party
+patch identities. It writes ordinary liquid results at synchronous transfer
+boundaries, keeping one real grid resident per machine for the final native
+blend. The audited path below still applies to single drops. See
+`../Signboard/2026-12-05-shift-toolbox-1.0.20.md` for live checks and limits.
+76 rules, 56 hook contracts, installed Workshop metadata, game Mono tag
+write/rollback and frozen QuickSL passed. Live UI and group timing are pending.
+Deployed: `out/deploy-20261205-225331/deployment.json`.
+
+## 1.0.19 development
+
 2026-12-01, 1.0.19: DS review follow-up. Retained pin layers never become a
 window's restore parent; prune those layers once empty without destroying
 unrestored windows. Zero drag threshold accepts an unmoved pointer only.

@@ -8,6 +8,7 @@ public static partial class OfflineMonoFixture
 {
     private static void CheckWorkshopBlendPatches(Type blend)
     {
+        CheckCoffeeBlendAdmission(blend);
         string root = Environment.GetEnvironmentVariable("SHIFT_BLEND_WORKSHOP");
         if (string.IsNullOrWhiteSpace(root))
         {
@@ -63,11 +64,28 @@ public static partial class OfflineMonoFixture
         Func<MethodBase, object> patches = method => installed.TryGetValue(method.DeclaringType.Name + "." + method.Name, out var info) ? info : null;
         bool Inspect() => (bool)adapter.Invoke(null, new object[] { blend, patches });
         string Blockers() => (string)blend.GetField("_fastBlendBlocker", All).GetValue(null);
-        if (!Inspect() || !(bool)blend.GetField("_reviewedPenLabelHook", All).GetValue(null)
-            || !(bool)blend.GetField("_reviewedLabelHook", All).GetValue(null))
-            throw new Exception("Installed workshop callbacks must coexist: " + Blockers());
-        CheckCoffeeBlendAdmission(blend);
+        bool Reviewed(MethodInfo method, string field)
+            => method.Module.ModuleVersionId == (Guid)blend.GetField(field, All).GetValue(null);
+        bool reviewedPen = Reviewed(penPrefix, "ReviewedPen");
+        bool reviewedTank = Reviewed(tankLabel, "ReviewedTankVisualizer");
+        bool reviewedBillboard = billboard.Module.ModuleVersionId == new Guid("28cc8158-ece9-42e5-bbcb-29a4eb8fa7d2")
+            || billboard.Module.ModuleVersionId == new Guid("99c3eb10-19f6-463f-b234-f599ad02ac20");
+        bool allReviewed = reviewedPen && reviewedTank && Reviewed(ore, "ReviewedChemistryExtension")
+            && reviewedBillboard;
+        if (Inspect() != allReviewed
+            || (bool)blend.GetField("_reviewedPenLabelHook", All).GetValue(null) != reviewedPen
+            || (bool)blend.GetField("_reviewedLabelHook", All).GetValue(null) != reviewedTank)
+            throw new Exception("Single-drop audit did not match the installed callback identities: " + Blockers());
+        if (!allReviewed)
+            Console.WriteLine("PASS updated Workshop builds remain native for single-drop blending: " + Blockers());
         var reader = typeof(OfflineMonoFixture).GetMethod(nameof(ObserveBlendRead), All);
+        installed.Clear();
+        installed["GameItem.SyncModifiedState"] = Info(List(billboard));
+        installed["GameItem.ValidateShapeState"] = Info(List(billboard));
+        if (Inspect() != reviewedBillboard)
+            throw new Exception("Billboard snapshot prefixes on sync and validation must match the reviewed builds: " + Blockers());
+        if (reviewedBillboard) Console.WriteLine("PASS installed reviewed Billboard snapshot prefixes on both targets");
+        installed.Clear();
         installed["GameItem.GetTagReadonly"] = Info(List(reader));
         installed["WaterHelper.GetWaterPurity"] = Info(postfixes: List(reader));
         if (!Inspect() || Convert.ToInt32(blend.GetField("_blendReads", All).GetValue(null)) != 17)
@@ -76,7 +94,7 @@ public static partial class OfflineMonoFixture
         installed["GameItem.ModifyTag"] = Info(List(billboard));
         if (Inspect() || !Blockers().Contains("GameItem.GetTagReadonly/") || !Blockers().Contains("GameItem.ModifyTag/"))
             throw new Exception("Blend must reject unreviewed hook kinds and targets in one pass: " + Blockers());
-        Console.WriteLine("PASS installed Machine Status Badges, Pen, Water Tank Visualizer, Vanilla Chemistry Expansion and Pawnshop Billboards patch metadata; wrong targets and kinds rejected together");
+        Console.WriteLine("PASS installed Workshop patch metadata; wrong targets and kinds rejected together by the single-drop audit");
         Console.WriteLine("PASS generic tag and purity readers enable consistency checks without blocking direct blending");
     }
 
@@ -133,9 +151,25 @@ public static partial class OfflineMonoFixture
             var result = (int[])final.GetType().GetProperty("Parts", All).GetValue(final);
             if (!result.SequenceEqual(input) || contents.Any(amount => amount != 0))
                 throw new Exception("Planning coffee must produce the expected amount without changing the vessel.");
+            var write = blend.GetMethod("WriteGroupBlend", All);
+            // Simulate a sync that changes a published amount, then allow the
+            // rollback sync. The real game's tag methods perform both writes.
+            int syncs = 0;
+            Action mismatch = () => { if (++syncs == 1) Tag(bottle, partTags[0], 1); };
+            if ((bool)write.Invoke(null, new object[] { bottle, contents, final, partTags, mismatch }) || syncs != 2)
+                throw new Exception("Rejected group write should roll back and synchronize.");
+            var data = blend.Assembly.GetType("ShiftToolbox.ChemistryData", true);
+            var read = data.GetMethod("Int", All);
+            if (partTags.Any(key => (int)read.Invoke(null, new object[] { bottle, key }) != 0))
+                throw new Exception("Rejected group write left liquid in the vessel.");
+            Action sync = () => { };
+            if (!(bool)write.Invoke(null, new object[] { bottle, contents, final, partTags, sync })
+                || !partTags.Select(key => (int)read.Invoke(null, new object[] { bottle, key })).SequenceEqual(input))
+                throw new Exception("Group write must commit the final native tags.");
             itemType.GetProperty("identifier", All).SetValue(bean, "common_ore");
             if (plan.Invoke(null, args) != null) throw new Exception("Native ore recipe must stay out of direct blend.");
             Console.WriteLine("PASS coffee enters the direct planner with game items and liquid tags; special ore stays native");
+            Console.WriteLine("PASS group blend publishes final liquid tags and rolls back an inconsistent write");
         }
         finally { blend.GetField("_fastBlendHooks", All).SetValue(null, null); }
     }

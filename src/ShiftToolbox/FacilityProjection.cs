@@ -94,12 +94,20 @@ namespace ShiftToolbox
             return removed;
         }
 
-        internal static int[] Purify(int[] source, int water, int cap, long budget, int[] priorities)
+        internal static int[] Purify(int[] source, int water, int cap, long budget, int[] priorities,
+            bool proportional = false)
         {
             var result = (int[])source.Clone();
             if (water < 0 || source[water] <= 0) return result;
             long total = Total(source);
             long available = Math.Min(budget, total - source[water] - total * (10000 - cap) / 10000);
+            if (available <= 0) return result;
+            if (proportional)
+            {
+                PurifyProportionally(result, water, available, priorities);
+                return result;
+            }
+
             var groups = new SortedDictionary<int, List<int>>();
             for (int i = 0; i < result.Length; i++)
             {
@@ -126,6 +134,39 @@ namespace ShiftToolbox
                 available -= removed;
             }
             return result;
+        }
+
+        private static void PurifyProportionally(int[] parts, int water, long available, int[] priorities)
+        {
+            var eligible = new List<int>();
+            long total = 0;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (i == water || parts[i] <= 0 || priorities[i] == int.MaxValue) continue;
+                eligible.Add(i);
+                total += parts[i];
+            }
+            long allocation = Math.Min(available, total);
+            if (allocation <= 0) return;
+
+            long remainder = allocation;
+            foreach (int i in eligible)
+            {
+                int take = (int)(parts[i] * allocation / total);
+                parts[i] -= take;
+                remainder -= take;
+            }
+            // Native rounding gives each leftover unit to the largest remaining
+            // eligible part, with registry order breaking ties.
+            while (remainder > 0)
+            {
+                int largest = eligible[0];
+                foreach (int i in eligible)
+                    if (parts[i] > parts[largest]) largest = i;
+                parts[largest]--;
+                remainder--;
+            }
+            parts[water] = checked(parts[water] + (int)allocation);
         }
 
         internal static int[] Evaporate(int[] source, bool[] volatileParts, int budget)
